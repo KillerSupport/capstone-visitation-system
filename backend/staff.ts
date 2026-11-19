@@ -13,7 +13,7 @@ function duties(value:any){if(!Array.isArray(value)||!value.length||new Set(valu
 staffRouter.post('/',async(req,res)=>{
   try{
     const b=req.body;validatePerson(b,false);const assigned=duties(b.officerDuties),email=normalizeEmail(b.email||''),phone=normalizePhilippineMobileNumber(b.mobileNumber||'');
-    if((b.email&&!email)||(b.mobileNumber&&!phone)||(!email&&!phone))throw Error('Enter a valid email or Philippine mobile number.');
+    if(!email||(b.mobileNumber&&!phone))throw Error('Enter a valid email and, optionally, a Philippine mobile number.');
     if(!strongPassword(String(b.password||'')))throw Error('Use 8–128 password characters with uppercase, lowercase, a number and a symbol.');
     const badge=String(b.badgeNumber||'').trim();if(badge.length>100)throw Error('The official badge number cannot exceed 100 characters.');
     const user=await createUser({firstName:b.firstName.trim(),middleName:String(b.middleName||'').trim(),lastName:b.lastName.trim(),suffix:b.suffix||'',dateOfBirth:b.dateOfBirth,email,mobileNumber:phone,passwordHash:await hashPass(b.password),role:'WORKER',badgeNumber:badge||null,adminTitle:'Worker',accountStatus:'ACTIVE'});

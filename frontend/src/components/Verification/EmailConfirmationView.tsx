@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Contact, ArrowRight, CheckCircle2, AlertCircle, RefreshCw, Inbox } from 'lucide-react';
 import { UserProfile } from '../../types';
 import { api } from '../../services/api';
+import { usesStaffEmailVerification } from '../../../../shared/staff-verification';
 
 interface EmailConfirmationViewProps {
   user: UserProfile;
@@ -18,7 +19,7 @@ export const EmailConfirmationView: React.FC<EmailConfirmationViewProps> = ({
   initialDevelopmentOtp,
   initialDeliveryError,
 }) => {
-  const verifyPhone = Boolean(user.mobileNumber && !user.phoneVerified);
+  const verifyPhone = !usesStaffEmailVerification(user.role) && Boolean(user.mobileNumber && !user.phoneVerified);
   const verificationMethod = verifyPhone ? 'mobile number' : 'email address';
   const deliveryDestination = verifyPhone ? user.mobileNumber : user.email;
   const [otpInput, setOtpInput] = useState('');
@@ -183,7 +184,7 @@ export const EmailConfirmationView: React.FC<EmailConfirmationViewProps> = ({
                 </p>
 
                 <p className="text-xs leading-relaxed text-slate-300">
-                  Your BJMP staff account is ready. Confirm this contact address or mobile number to sign in and use your assigned staff tools.
+                  Your BJMP staff account is ready. Confirm your email address to use your assigned staff tools.
                 </p>
 
                 <div className="bg-slate-950 border border-blue-500/30 rounded-lg p-4 text-center">

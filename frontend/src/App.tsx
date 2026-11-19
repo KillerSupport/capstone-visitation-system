@@ -1,6 +1,7 @@
 import {OfficerWorkspace} from './components/Dashboard/OfficerWorkspace';
 import React, { useState, useEffect } from 'react';
 import { UserProfile, PDL, isStaffRole } from './types';
+import { usesStaffEmailVerification } from '../../shared/staff-verification';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { LoginPage } from './components/Auth/LoginPage';
@@ -65,7 +66,9 @@ export default function App() {
   // Identify user with WebSocket when currentUser changes
   const currentUser = users.find((u) => u.id === currentUserId) || null;
   const currentUserIsStaff = isStaffRole(currentUser?.role);
-  const contactsVerified = (user:UserProfile) => user.contactAccessPolicy==='LEGACY_VERIFIED'
+  const contactsVerified = (user:UserProfile) => usesStaffEmailVerification(user.role)
+    ? Boolean(user.email && user.emailVerified)
+    : user.contactAccessPolicy==='LEGACY_VERIFIED'
     ? Boolean((user.email&&user.emailVerified)||(user.mobileNumber&&user.phoneVerified))
     : (!user.email || user.emailVerified) && (!user.mobileNumber || user.phoneVerified) && Boolean(user.email || user.mobileNumber);
   const isDashboardVisible = Boolean(currentUser && (

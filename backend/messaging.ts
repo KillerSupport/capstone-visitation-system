@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import { normalizePhilippineMobileNumber } from './identity.js';
+import { usesStaffEmailVerification } from '../shared/staff-verification.js';
 
 export type ContactChannel = 'email' | 'sms';
 export interface Contact { channel: ContactChannel; destination: string; }
@@ -7,6 +8,9 @@ export interface DeliveryResult { status: 'ACCEPTED' | 'MOCK'; providerId?: stri
 export class DeliveryUnavailable extends Error {}
 
 export function pendingContact(user: any): Contact | null {
+  if (usesStaffEmailVerification(user.role)) {
+    return user.email && user.emailVerified ? null : { channel: 'email', destination: user.email || '' };
+  }
   if(user.contactAccessPolicy==='LEGACY_VERIFIED' && ((user.email && user.emailVerified)||(user.mobileNumber && user.phoneVerified)))return null;
   if (user.mobileNumber && !user.phoneVerified) return {channel:'sms',destination:user.mobileNumber};
   if (user.email && !user.emailVerified) return {channel:'email',destination:user.email};
@@ -23,6 +27,7 @@ export function maskContact(contact: Contact) {
 }
 export async function deliverMessage(contact: Contact, subject: string, text: string): Promise<DeliveryResult> {
   if (contact.channel === 'email') {
+    if (!contact.destination) throw new DeliveryUnavailable('Ask an administrator to add an email address to your account.');
     if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
       const missing = ['SMTP_HOST','SMTP_USER','SMTP_PASS'].filter(key => !process.env[key]);
       throw new DeliveryUnavailable(`Email delivery is not configured. Add ${missing.join(', ')} to the project .env file.`);

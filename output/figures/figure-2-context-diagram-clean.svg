@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1250" viewBox="0 0 1800 1250">
+<defs>
+ <marker id="blueArrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M0,0 L12,6 L0,12 z" fill="#2F6FA3"/></marker>
+ <marker id="tealArrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M0,0 L12,6 L0,12 z" fill="#277B78"/></marker>
+ <marker id="amberArrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M0,0 L12,6 L0,12 z" fill="#B87520"/></marker>
+ <style>
+  text{font-family:Arial,Helvetica,sans-serif;fill:#203247}
+  .title{font-size:30px;font-weight:700;fill:#183B63;letter-spacing:.5px}
+  .subtitle{font-size:16px;fill:#52677C}
+  .card{fill:#fff;stroke:#C9D7E5;stroke-width:2}
+  .head{fill:#2F6FA3}
+  .headDark{fill:#183B63}
+  .headAmber{fill:#B87520}
+  .actor{font-size:25px;font-weight:700;fill:#fff}
+  .tag{font-size:12px;font-weight:700;fill:#2F6FA3}
+  .section{font-size:15px;font-weight:700;fill:#2F6FA3;letter-spacing:.4px}
+  .sectionTeal{font-size:15px;font-weight:700;fill:#277B78;letter-spacing:.4px}
+  .body{font-size:14px;fill:#203247}
+  .small{font-size:12px;fill:#52677C}
+  .flowlabel{font-size:11px;font-weight:700;fill:#52677C;letter-spacing:.3px}
+  .systemTitle{font-size:22px;font-weight:700;fill:#fff}
+  .systemSub{font-size:14px;font-weight:700;fill:#DCEAF6}
+  .wfHead{font-size:13px;font-weight:700}
+  .footer{font-size:13px;fill:#52677C}
+ </style>
+</defs>
+<rect width="1800" height="1250" fill="#F5F8FC"/>
+<text class="title" x="900" y="55" text-anchor="middle">SYSTEM CONTEXT AND USER RESPONSIBILITIES</text>
+<text class="subtitle" x="900" y="87" text-anchor="middle">Staff operate the system; visitors are recorded and verified but do not sign in.</text>
+
+<!-- Administrator -->
+<rect class="card" x="40" y="165" width="440" height="825" rx="20"/>
+<path class="head" d="M60 165 H460 Q480 165 480 185 V245 H40 V185 Q40 165 60 165Z"/>
+<text class="actor" x="68" y="216">Administrator</text>
+<rect x="348" y="187" width="104" height="34" rx="17" fill="#fff"/>
+<text class="tag" x="400" y="209" text-anchor="middle">LOGIN ROLE</text>
+<text class="section" x="70" y="285">ADMINISTRATOR → SYSTEM</text>
+<circle cx="76" cy="316" r="4" fill="#2F6FA3"/><text class="body" x="91" y="321">Creates worker accounts and assigns permissions</text>
+<circle cx="76" cy="358" r="4" fill="#2F6FA3"/><text class="body" x="91" y="363">Adds or updates PDL and visitor records</text>
+<circle cx="76" cy="400" r="4" fill="#2F6FA3"/><text class="body" x="91" y="405">Assigns visitors to a PDL; manages approved lists</text>
+<circle cx="76" cy="442" r="4" fill="#2F6FA3"/><text class="body" x="91" y="447">Sets schedules, visit limits, and restrictions</text>
+<circle cx="76" cy="484" r="4" fill="#2F6FA3"/><text class="body" x="91" y="489">Requests visitation records and reports</text>
+<line x1="68" y1="523" x2="452" y2="523" stroke="#E2EAF2" stroke-width="2"/>
+<text class="sectionTeal" x="70" y="560">SYSTEM → ADMINISTRATOR</text>
+<circle cx="76" cy="592" r="4" fill="#277B78"/><text class="body" x="91" y="597">Visitor ID and QR code details</text>
+<circle cx="76" cy="634" r="4" fill="#277B78"/><text class="body" x="91" y="639">PDL/visitor records and authorization status</text>
+<circle cx="76" cy="676" r="4" fill="#277B78"/><text class="body" x="91" y="681">Assignments, schedules, and restriction status</text>
+<circle cx="76" cy="718" r="4" fill="#277B78"/><text class="body" x="91" y="723">Visit logs, activity records, and reports</text>
+<rect x="68" y="770" width="384" height="165" rx="14" fill="#F2F7FC" stroke="#D7E4F0"/>
+<text class="section" x="88" y="803">ADMINISTRATIVE CONTROL</text>
+<text class="small" x="88" y="833">Maintains records, approved assignments,</text>
+<text class="small" x="88" y="854">schedules, limits, and restrictions used</text>
+<text class="small" x="88" y="875">by the visitation workflow.</text>
+
+<!-- System -->
+<rect x="610" y="220" width="580" height="660" rx="24" fill="#fff" stroke="#183B63" stroke-width="3"/>
+<path class="headDark" d="M634 220 H1166 Q1190 220 1190 244 V350 H610 V244 Q610 220 634 220Z"/>
+<text class="systemTitle" x="900" y="270" text-anchor="middle">WEB-BASED VISITOR IDENTIFICATION</text>
+<text class="systemTitle" x="900" y="301" text-anchor="middle">AND SCHEDULING SYSTEM</text>
+<text class="systemSub" x="900" y="330" text-anchor="middle">FOR BJMP IMUS CITY JAIL</text>
+<text class="section" x="646" y="390">SYSTEM RECORDS AND OPERATIONS</text>
+<text class="body" x="650" y="422">• PDL and visitor records  • approved assignments</text>
+<text class="body" x="650" y="447">• schedules, limits, and restrictions</text>
+<text class="body" x="650" y="472">• visit transactions and check-in/check-out history</text>
+<text class="body" x="650" y="497">• activity records and reports</text>
+<line x1="644" y1="518" x2="1156" y2="518" stroke="#E2EAF2" stroke-width="2"/>
+<text class="section" x="646" y="548">TWO SEPARATE VISIT WORKFLOWS</text>
+<rect x="644" y="568" width="246" height="170" rx="14" fill="#F2F7FC" stroke="#D7E4F0"/>
+<text class="wfHead" x="662" y="597" fill="#2F6FA3">PDL VISIT</text>
+<text class="small" x="662" y="625">Checks visitor-to-PDL approval;</text>
+<text class="small" x="662" y="647">applies the PDL schedule, visit</text>
+<text class="small" x="662" y="669">limit, and any restriction.</text>
+<rect x="910" y="568" width="246" height="170" rx="14" fill="#EFF8F6" stroke="#CDE7E2"/>
+<text class="wfHead" x="928" y="597" fill="#277B78">GUEST VISIT</text>
+<text class="small" x="928" y="625">Records a facility-related visit</text>
+<text class="small" x="928" y="647">not assigned to a specific PDL;</text>
+<text class="small" x="928" y="669">keeps it separate from PDL counts.</text>
+<rect x="644" y="760" width="512" height="86" rx="14" fill="#EAF6F4" stroke="#CDE7E2"/>
+<text class="sectionTeal" x="900" y="791" text-anchor="middle">AUTHENTICATED ACCESS</text>
+<text class="body" x="900" y="821" text-anchor="middle" font-weight="700">Administrator and Worker/Jail Personnel only</text>
+
+<!-- Worker -->
+<rect class="card" x="1320" y="165" width="440" height="555" rx="20"/>
+<path class="head" d="M1340 165 H1740 Q1760 165 1760 185 V245 H1320 V185 Q1320 165 1340 165Z"/>
+<text class="actor" x="1345" y="216" font-size="22">Worker / Jail Personnel</text>
+<rect x="1630" y="187" width="104" height="34" rx="17" fill="#fff"/>
+<text class="tag" x="1682" y="209" text-anchor="middle">LOGIN ROLE</text>
+<text class="section" x="1350" y="285">WORKER → SYSTEM</text>
+<circle cx="1356" cy="316" r="4" fill="#2F6FA3"/><text class="body" x="1371" y="321">Scans or enters Visitor ID/QR</text>
+<circle cx="1356" cy="355" r="4" fill="#2F6FA3"/><text class="body" x="1371" y="360">Selects PDL visit or Guest visit</text>
+<circle cx="1356" cy="394" r="4" fill="#2F6FA3"/><text class="body" x="1371" y="399">Records check-in and check-out</text>
+<line x1="1348" y1="425" x2="1732" y2="425" stroke="#E2EAF2" stroke-width="2"/>
+<text class="sectionTeal" x="1350" y="462">SYSTEM → WORKER</text>
+<circle cx="1356" cy="493" r="4" fill="#277B78"/><text class="body" x="1371" y="498">Identity/QR verification result</text>
+<circle cx="1356" cy="532" r="4" fill="#277B78"/><text class="body" x="1371" y="537">PDL assignment, schedule, restrictions</text>
+<circle cx="1356" cy="571" r="4" fill="#277B78"/><text class="body" x="1371" y="576">Check-in/out confirmation and history</text>
+<rect x="1348" y="612" width="384" height="78" rx="14" fill="#F2F7FC" stroke="#D7E4F0"/>
+<text class="small" x="1540" y="643" text-anchor="middle">Worker verifies and records each visit</text>
+<text class="small" x="1540" y="664" text-anchor="middle">through the staff interface.</text>
+
+<!-- Visitors: person is external to sign-in, connected only to staff -->
+<rect x="1320" y="790" width="440" height="240" rx="20" fill="#FFF6E7" stroke="#E6D2B5" stroke-width="2"/>
+<path class="headAmber" d="M1340 790 H1740 Q1760 790 1760 810 V850 H1320 V810 Q1320 790 1340 790Z"/>
+<text class="actor" x="1350" y="831">Visitor</text>
+<rect x="1620" y="808" width="112" height="30" rx="15" fill="#fff"/>
+<text x="1676" y="828" text-anchor="middle" font-size="11" font-weight="700" fill="#B87520">RECORD SUBJECT</text>
+<circle cx="1356" cy="883" r="4" fill="#B87520"/><text class="body" x="1371" y="888">Presents ID/QR and confirms visit</text>
+<text class="body" x="1371" y="909">details to personnel.</text>
+<circle cx="1356" cy="941" r="4" fill="#B87520"/><text class="body" x="1371" y="946">Receives verification result and</text>
+<text class="body" x="1371" y="967">visit instructions from personnel.</text>
+<rect x="1436" y="987" width="208" height="27" rx="13" fill="#F5E8D2"/>
+<text x="1540" y="1006" text-anchor="middle" font-size="12" font-weight="700" fill="#8D5B1B">NO SYSTEM LOGIN</text>
+
+<!-- System exchange arrows -->
+<line x1="485" y1="455" x2="602" y2="455" stroke="#2F6FA3" stroke-width="4" marker-end="url(#blueArrow)"/>
+<line x1="605" y1="545" x2="488" y2="545" stroke="#277B78" stroke-width="4" marker-end="url(#tealArrow)"/>
+<text class="flowlabel" x="545" y="435" text-anchor="middle">MANAGE</text>
+<text class="flowlabel" x="545" y="570" text-anchor="middle">RECORDS</text>
+<line x1="1195" y1="455" x2="1312" y2="455" stroke="#2F6FA3" stroke-width="4" marker-end="url(#blueArrow)"/>
+<line x1="1315" y1="545" x2="1198" y2="545" stroke="#277B78" stroke-width="4" marker-end="url(#tealArrow)"/>
+<text class="flowlabel" x="1255" y="435" text-anchor="middle">VERIFY</text>
+<text class="flowlabel" x="1255" y="570" text-anchor="middle">STATUS</text>
+<!-- Staff-mediated arrows only; no visitor-to-system connector -->
+<line x1="1375" y1="780" x2="1375" y2="728" stroke="#B87520" stroke-width="4" stroke-dasharray="8 7" marker-end="url(#amberArrow)"/>
+<line x1="1705" y1="728" x2="1705" y2="780" stroke="#B87520" stroke-width="4" stroke-dasharray="8 7" marker-end="url(#amberArrow)"/>
+
+<!-- Legend -->
+<line x1="250" y1="1100" x2="320" y2="1100" stroke="#2F6FA3" stroke-width="4" marker-end="url(#blueArrow)"/>
+<text class="footer" x="335" y="1105">System data exchange</text>
+<line x1="705" y1="1100" x2="775" y2="1100" stroke="#B87520" stroke-width="4" stroke-dasharray="8 7" marker-end="url(#amberArrow)"/>
+<text class="footer" x="790" y="1105">In-person interaction through personnel</text>
+<text class="footer" x="900" y="1160" text-anchor="middle" font-weight="700" fill="#183B63">Only the Administrator and Worker/Jail Personnel have system accounts.</text>
+</svg>

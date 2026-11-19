@@ -30,6 +30,22 @@ Use `Ctrl + C` in the terminal to stop both services.
 - `.env` — local database and port settings; do not commit passwords.
 - Root `package.json` — shared dependencies and commands.
 
+## Deploy over HTTPS
+
+Run the app as a single Node.js service (Node 22 or later) with WebSocket support and a persistent MySQL database on a private network. From the project root:
+
+```sh
+npm ci --include=dev
+npm run build:production
+npm run start:production
+```
+
+Set `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME` in the hosting service. The database user needs permission to initialize and migrate the named schema. For a demo, use a fresh database and configure `INITIAL_ADMIN_EMAIL` and a unique `INITIAL_ADMIN_PASSWORD` of at least 12 characters. Never import the local SQL or SQLite files into a public demo. Keep database dumps, backups, and `.env` out of the deployed package.
+
+Set a unique random `SESSION_SECRET`, a random 32-byte hex `KYC_ENCRYPTION_KEY`, and `APP_ORIGIN` to the exact public HTTPS origin. Set `TRUST_PROXY=1` only when there is exactly one trusted proxy between clients and the service. Use the host's assigned `PORT` (defaults to `4001`). Leave the `VITE_API_BASE_URL` and WebSocket overrides unset for this same-origin deployment. Configure real SMTP and SMS delivery before relying on visitor verification; production does not send mock codes.
+
+After startup, confirm `/api/health` reports a healthy database, the site opens over HTTPS, and a test account can sign in. Verify real message delivery and scanner connectivity separately if the deployment will use them.
+
 ## Useful commands
 
 ```powershell

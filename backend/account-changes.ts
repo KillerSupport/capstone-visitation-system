@@ -5,6 +5,7 @@ import { admin, auth, hashPass, verifyPassword } from './auth.js';
 import { pool } from './database/db.js';
 import { normalizeEmail, normalizePhilippineMobileNumber } from './identity.js';
 import { deliverMessage, maskContact, type Contact } from './messaging.js';
+import { usesStaffEmailVerification } from '../shared/staff-verification.js';
 import { strongPassword, validatePerson } from './validation.js';
 import { validateAddress } from './geography.js';
 
@@ -35,7 +36,7 @@ function requireVerifiedEmail(user: any) {
 function profileContacts(user: any, payload: any): Contact[] {
   const contacts: Contact[] = [requireVerifiedEmail(user)];
   if (payload.email && payload.email !== user.email) contacts.push({ channel: 'email', destination: payload.email });
-  if (payload.mobileNumber && payload.mobileNumber !== user.mobileNumber) contacts.push({ channel: 'sms', destination: payload.mobileNumber });
+  if (!usesStaffEmailVerification(user.role) && payload.mobileNumber && payload.mobileNumber !== user.mobileNumber) contacts.push({ channel: 'sms', destination: payload.mobileNumber });
   return contacts;
 }
 
@@ -63,7 +64,7 @@ async function prepareRequest(
     const [userRows] = await connection.query<any[]>('SELECT id,role,email,email_verified_at,mobile_number,phone_verified_at FROM users WHERE id=? AND is_archived=0 FOR UPDATE', [user.id]);
     const current = userRows[0];
     if (!current) { await connection.rollback(); return res.status(401).json({ error: 'Your account is unavailable. Sign in again.' }); }
-    if (!['ADMIN', 'SUPER_ADMIN', 'WORKER'].includes(current.role)) { await connection.rollback(); return res.status(403).json({ error: 'Only administrator and worker profiles can be changed here.' }); }
+    if (!usesStaffEmailVerification(current.role)) { await connection.rollback(); return res.status(403).json({ error: 'Only administrator and worker profiles can be changed here.' }); }
 
     const [active] = await connection.query<any[]>(`SELECT id,status FROM profile_change_requests
       WHERE user_id=? AND status IN ('VERIFYING','PENDING_APPROVAL') ORDER BY id DESC FOR UPDATE`, [current.id]);
@@ -250,7 +251,7 @@ async function updateProfile(connection: any, user: any, payload: any) {
     payload.email, payload.mobileNumber, JSON.stringify(payload.address), payload.address.houseUnitStreet || null,
     payload.address.municipality || null, payload.address.zipCode || null,
     emailChanged ? new Date() : user.email_verified_at,
-    payload.mobileNumber ? (phoneChanged ? new Date() : user.phone_verified_at) : null,
+    payload.mobileNumber && !phoneChanged ? user.phone_verified_at : null,
     user.id,
   ]);
 }
@@ -260,7 +261,7 @@ accountChangesRouter.post('/profile', accountChangeLimit, auth, async (req, res)
     const user = (req as any).user;
     const payload = profilePayload(req.body, user);
     requireVerifiedEmail(user);
-    if (user.role === 'WORKER') return await prepareWorkerProfileRequest(req, res, payload);
+    if (user.role === 'WORKER' && payload.email === user.email && payload.mobileNumber === (user.mobileNumber || null)) return await prepareWorkerProfileRequest(req, res, payload);
     return await prepareRequest(req, res, { requestType: 'PROFILE', payload, contacts: profileContacts(user, payload) });
   } catch (error: any) { return res.status(400).json({ error: error.message || 'Could not request profile changes.' }); }
 });
@@ -385,7 +386,7 @@ accountChangesRouter.post('/verify', accountChangeLimit, auth, async (req, res) 
 
 accountChangesRouter.get('/admin/requests/count', auth, admin, async (_req, res) => {
   const [rows] = await pool.query<any[]>(`SELECT COUNT(*) AS count FROM profile_change_requests r
-    JOIN users u ON u.id=r.user_id WHERE r.status='PENDING_APPROVAL' AND u.role='WORKER' AND u.is_archived=0`);
+    JOIN users u ON u.id=r.user_id WHERE r.status='PENDING_APPROVAL' AND u.role IN ('WORKER','OFFICER') AND u.is_archived=0`);
   res.json({ count: Number(rows[0]?.count || 0) });
 });
 
@@ -393,7 +394,7 @@ accountChangesRouter.get('/admin/requests', auth, admin, async (_req, res) => {
   const [rows] = await pool.query<any[]>(`SELECT r.id,r.user_id,r.request_type,r.payload,r.requested_at,r.verified_at,
     u.first_name,u.middle_name,u.last_name,u.email,u.mobile_number,u.address_data,u.address_street,u.address_municipality,u.zip_code
     FROM profile_change_requests r JOIN users u ON u.id=r.user_id
-    WHERE r.status='PENDING_APPROVAL' AND u.role='WORKER' AND u.is_archived=0 ORDER BY r.requested_at`);
+    WHERE r.status='PENDING_APPROVAL' AND u.role IN ('WORKER','OFFICER') AND u.is_archived=0 ORDER BY r.requested_at`);
   res.json(rows.map((row: any) => {
     const requested = objectValue(row.payload);
     delete requested.requestToken;
@@ -425,7 +426,7 @@ accountChangesRouter.post('/admin/requests/:id/review', auth, admin, async (req,
     const request = rows[0];
     if (!request) { await connection.rollback(); return res.status(404).json({ error: 'Profile change request not found.' }); }
     if (request.status !== 'PENDING_APPROVAL') { await connection.rollback(); return res.status(409).json({ error: 'This request is no longer waiting for review.' }); }
-    const [users] = await connection.query<any[]>("SELECT * FROM users WHERE id=? AND role='WORKER' AND is_archived=0 FOR UPDATE", [request.user_id]);
+    const [users] = await connection.query<any[]>("SELECT * FROM users WHERE id=? AND role IN ('WORKER','OFFICER') AND is_archived=0 FOR UPDATE", [request.user_id]);
     const worker = users[0];
     if (!worker) { await connection.rollback(); return res.status(404).json({ error: 'The worker account is no longer active.' }); }
     const payload = objectValue(request.payload);

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { UserProfile } from '../../types';
 import { api } from '../../services/api';
 import { AddressFields } from './AddressFields';
@@ -24,14 +24,6 @@ export function ProfileEditor({ user, showDetails = false }: { user: UserProfile
   const [confirm, setConfirm] = useState('');
   const address = user.address?.completeAddress || [user.address?.houseUnitStreet, user.address?.municipality, user.address?.zipCode].filter(Boolean).join(', ');
 
-  useEffect(() => {
-    // Clear an email-code step left open by an older worker profile-edit flow.
-    if (user.role === 'WORKER' && verificationFlow === 'PROFILE') {
-      setVerificationFlow(null);
-      setContact('');
-      setCode('');
-    }
-  }, [user.role, verificationFlow]);
 
   const openEditor = () => {
     setDraft({ ...user, dateOfBirth: String(user.dateOfBirth || '').slice(0, 10) });
@@ -161,7 +153,7 @@ export function ProfileEditor({ user, showDetails = false }: { user: UserProfile
         {changeAddress && <AddressFields value={draft.address} onChange={address => setDraft({ ...draft, address })} className={input} />}
         <p>{user.role === 'WORKER'
           ? 'Your profile changes will be sent to the administrator for review. They will take effect only after approval.'
-          : 'A verification code will be sent to your verified email. If you change your email or mobile number, that new contact must also be verified.'}</p>
+          : 'A verification code will be sent to your verified email. If you change your email address, verify the new address too. You can sign in with your saved mobile number and password.'}</p>
       </>}
       {error && <p role="alert" className="text-rose-700">{error}</p>}
       <button disabled={busy} className={action}>{busy ? 'Please wait…' : verificationFlow === 'PROFILE' ? 'Verify and continue' : user.role === 'WORKER' ? 'Submit for admin approval' : 'Send email verification'}</button>
