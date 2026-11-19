@@ -90,7 +90,7 @@ test('demo PDL preparation keeps exactly three unique PDLs with seven approved v
     { id: 'fictional-requested-pdl-003', firstName: 'Patrick Joseph', lastName: 'Ibanez' },
   ];
   for (const pdl of skeletons) {
-    await db.createPdl({ ...pdl, sex: 'Male', emergencyContactPhone: '+639000000001', status: 'In Custody' });
+    await db.createPdl({ ...pdl, sex: 'Male', dateOfBirth: '1990-01-01', dateCommitted: '2020-01-01', emergencyContactPhone: '+639000000001', status: 'In Custody' });
   }
 
   const [visitor] = await db.pool.query<any>(`INSERT INTO visitor_records

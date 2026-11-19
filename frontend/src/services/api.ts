@@ -212,8 +212,8 @@ export const api = {
   },
 
   // System Stats
-  async getVisitorRecords(query='') {
-    return request<any[]>(`/visitor-records/admin/visitors?q=${encodeURIComponent(query)}`);
+  async getVisitorRecords(query='', page=1) {
+    return request<{rows:any[];total:number;page:number;pageSize:number}>(`/visitor-records/admin/visitors?q=${encodeURIComponent(query)}&page=${page}`);
   },
   async getVisitorRestrictionOptions(query='') {
     return request<any[]>(`/visitor-records/admin/visitors/restriction-options?q=${encodeURIComponent(query)}`);
@@ -252,6 +252,14 @@ export const api = {
     const path=scope==='admin'?`/visitor-records/admin/visitors/${encodeURIComponent(id)}/qr`:`/visitor-records/worker/visitors/${encodeURIComponent(id)}/qr`;
     return request<any>(path);
   },
+  async getVisitorIdentityDocument(id:string,scope:'admin'|'worker'='admin') {
+    const path=scope==='admin'?`/visitor-records/admin/visitors/${encodeURIComponent(id)}/identity-document`:`/visitor-records/worker/visitors/${encodeURIComponent(id)}/identity-document`;
+    return request<any>(path);
+  },
+  async saveVisitorIdentityDocument(id:string,data:{idType:string;idNumber:string;imageDataUrl:string},scope:'admin'|'worker'='admin') {
+    const path=scope==='admin'?`/visitor-records/admin/visitors/${encodeURIComponent(id)}/identity-document`:`/visitor-records/worker/visitors/${encodeURIComponent(id)}/identity-document`;
+    return request<any>(path,{method:'POST',body:JSON.stringify(data)});
+  },
   async requestWorkerVisitorQr(visitorId: string, pdlId: string) {
     return request<any>(`/visitor-records/worker/visitors/${encodeURIComponent(visitorId)}/qr`, {
       method: 'POST', body: JSON.stringify({ pdlId }),
@@ -283,8 +291,17 @@ export const api = {
   async checkInPdlVisitor(data:any) {
     return request<any>('/visitor-records/worker/pdl-checkins',{method:'POST',body:JSON.stringify(data)});
   },
-  async checkInGuestVisitor(data:any) {
-    return request<any>('/visitor-records/worker/guest-checkins',{method:'POST',body:JSON.stringify(data)});
+  async createGuestVisitTicket(data:any) {
+    return request<any>('/visitor-records/worker/guest-tickets',{method:'POST',body:JSON.stringify(data)});
+  },
+  async getPendingGuestVisitTicket() {
+    return request<any>('/visitor-records/worker/guest-tickets/pending');
+  },
+  async lookupGuestVisitTicket(qrToken:string) {
+    return request<any>('/visitor-records/worker/guest-tickets/lookup',{method:'POST',body:JSON.stringify({qrToken})});
+  },
+  async checkInGuestVisitTicket(id:string,qrToken:string) {
+    return request<any>(`/visitor-records/worker/guest-tickets/${encodeURIComponent(id)}/check-in`,{method:'POST',body:JSON.stringify({qrToken})});
   },
   async getActiveRecordVisits() {
     return request<any[]>('/visitor-records/worker/active');
@@ -295,8 +312,8 @@ export const api = {
   async getRecentRecordVisits(query='') {
     return request<any[]>(`/visitor-records/worker/recent${query.trim()?`?q=${encodeURIComponent(query.trim())}`:''}`);
   },
-  async checkOutRecordVisit(type:'PDL'|'GUEST',id:string) {
-    return request<any>(`/visitor-records/worker/visits/${type}/${encodeURIComponent(id)}/checkout`,{method:'POST',body:'{}'});
+  async checkOutRecordVisit(type:'PDL'|'GUEST',id:string,qrToken:string) {
+    return request<any>(`/visitor-records/worker/visits/${type}/${encodeURIComponent(id)}/checkout`,{method:'POST',body:JSON.stringify({qrToken})});
   },
 };
 

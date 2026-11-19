@@ -90,9 +90,11 @@ export interface PDLCase {
   offense: string;
   counts?: number;
   dateCrimeCommitted?: string;
+  dateFiled?: string;
   courtBranch: string;
   presidingJudge?: string;
   caseStatus: string;
+  sentence?: PDLSentenceGcta;
 }
 
 export interface PDLPreviousRecord {
@@ -149,7 +151,7 @@ export interface PDLSentenceGcta {
   expirationWithGctaMax?: string;
 }
 
-export type BodyMarkView = 'FRONT' | 'BACK';
+export type BodyMarkView = 'FRONT' | 'RIGHT' | 'BACK' | 'LEFT';
 export type BodyMarkKind = 'Tattoo' | 'Scar' | 'Birthmark' | 'Other';
 
 export interface PDLBodyMark {
@@ -178,11 +180,13 @@ export interface PDL {
 
   // Personal Demographics
   dateOfBirth?: string;
+  dateOfReport?: string;
   ageAtAdmission?: number;
   placeOfBirth?: string;
   sex?: 'Male' | 'Female';
   civilStatus?: MaritalStatus;
   citizenship?: string;
+  race?: string;
   religion?: string;
   tribalAffiliation?: string;
 
@@ -222,6 +226,7 @@ export interface PDL {
   motherAddressDetails?: UserAddress;
   numberOfChildren?: number;
   childrenNames?: string[];
+  nearestKinName?: string;
   emergencyContactPerson?: string;
   emergencyContactAddress?: string;
   emergencyContactAddressDetails?: UserAddress;
@@ -230,6 +235,9 @@ export interface PDL {
 
   // Arrest & Intake
   dateCommitted?: string; // Date committed to BJMP
+  dateReceived?: string;
+  dateTransferred?: string;
+  receivingJail?: string;
   timeAndDateOfArrest?: string;
   placeOfArrest?: string;
   arrestingOfficer?: string;

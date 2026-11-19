@@ -8,7 +8,9 @@ interface BodyMarkPickerProps {
 
 const labelForView: Record<BodyMarkView, string> = {
   FRONT: 'Front view',
+  RIGHT: 'Right side',
   BACK: 'Back view',
+  LEFT: 'Left side',
 };
 
 export const BodyMarkPicker: React.FC<BodyMarkPickerProps> = ({ marks, onChange }) => {
@@ -47,8 +49,8 @@ export const BodyMarkPicker: React.FC<BodyMarkPickerProps> = ({ marks, onChange 
         </label>
       </div>
 
-      <div className="flex gap-2">
-        {(['FRONT', 'BACK'] as BodyMarkView[]).map((item) => (
+      <div className="flex flex-wrap gap-2">
+        {(['FRONT', 'RIGHT', 'BACK', 'LEFT'] as BodyMarkView[]).map((item) => (
           <button key={item} type="button" onClick={() => setView(item)} className={`rounded-lg px-3 py-1.5 text-xs font-bold ${view === item ? 'bg-blue-500 text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
             {labelForView[item]}
           </button>
@@ -59,10 +61,20 @@ export const BodyMarkPicker: React.FC<BodyMarkPickerProps> = ({ marks, onChange 
         <svg viewBox="0 0 180 330" onClick={addMark} className="h-[360px] w-full cursor-crosshair select-none" role="img" aria-label={`${labelForView[view]} body chart. Click to mark a tattoo, scar, or birthmark.`}>
           <rect width="180" height="330" fill="#f8fafc" />
           <text x="90" y="18" textAnchor="middle" fontSize="10" fontWeight="700" fill="#334155">{labelForView[view].toUpperCase()} - CLICK TO MARK</text>
-          <circle cx="90" cy="52" r="22" fill="#cbd5e1" stroke="#475569" strokeWidth="2" />
-          <path d="M62 86 Q90 70 118 86 L128 160 L112 205 L108 300 L94 300 L90 222 L86 300 L72 300 L68 205 L52 160 Z" fill="#cbd5e1" stroke="#475569" strokeWidth="2" />
-          <path d="M62 91 L31 157 L43 164 L72 119 M118 91 L149 157 L137 164 L108 119" fill="none" stroke="#475569" strokeWidth="14" strokeLinecap="round" />
-          {view === 'BACK' && <path d="M72 105 Q90 122 108 105 M76 145 Q90 155 104 145" fill="none" stroke="#94a3b8" strokeWidth="2" />}
+          {(view === 'FRONT' || view === 'BACK') ? (
+            <>
+              <circle cx="90" cy="52" r="22" fill="#cbd5e1" stroke="#475569" strokeWidth="2" />
+              <path d="M62 86 Q90 70 118 86 L128 160 L112 205 L108 300 L94 300 L90 222 L86 300 L72 300 L68 205 L52 160 Z" fill="#cbd5e1" stroke="#475569" strokeWidth="2" />
+              <path d="M62 91 L31 157 L43 164 L72 119 M118 91 L149 157 L137 164 L108 119" fill="none" stroke="#475569" strokeWidth="14" strokeLinecap="round" />
+              {view === 'BACK' && <path d="M72 105 Q90 122 108 105 M76 145 Q90 155 104 145" fill="none" stroke="#94a3b8" strokeWidth="2" />}
+            </>
+          ) : (
+            <g transform={view === 'LEFT' ? 'translate(180 0) scale(-1 1)' : undefined}>
+              <circle cx="96" cy="52" r="21" fill="#cbd5e1" stroke="#475569" strokeWidth="2" />
+              <path d="M86 75 Q111 77 119 100 L114 155 Q104 176 108 204 L110 300 L95 300 L87 214 L72 300 L58 300 L69 188 L62 143 L70 105 Q72 84 86 75 Z" fill="#cbd5e1" stroke="#475569" strokeWidth="2" />
+              <path d="M72 94 L54 153 L65 163 L82 119 M111 94 L132 151 L122 160 L104 119" fill="none" stroke="#475569" strokeWidth="12" strokeLinecap="round" />
+            </g>
+          )}
           {marks.filter((mark) => mark.view === view).map((mark, index) => (
             <g key={mark.id} transform={`translate(${(mark.x / 100) * 180}, ${(mark.y / 100) * 330})`} onClick={(event) => event.stopPropagation()}>
               <circle r="10" fill="#dc2626" stroke="white" strokeWidth="2" />

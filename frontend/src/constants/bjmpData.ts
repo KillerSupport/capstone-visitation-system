@@ -72,30 +72,6 @@ export const BJMP_JAIL_FACILITIES: JailFacility[] = [
     biometricDeskHours: 'Confirm current biometric desk hours with the facility before traveling.',
     capacityPerSlot: 30,
   },
-  {
-    id: 'dasmarinas-city-jail-male',
-    name: 'BJMP Dasmariñas City Jail - Male Dormitory',
-    region: 'Region IV-A (CALABARZON)',
-    municipality: 'Dasmariñas City, Cavite',
-    address: 'Brgy. Burol Main, Dasmariñas City, Cavite',
-    contactNumber: '(046) 416-0922 / +63 918 200 4110',
-    visitingDays: 'Tuesday, Thursday, Saturday, Sunday',
-    visitingHours: 'Morning: 8:30 AM - 11:30 AM | Afternoon: 1:00 PM - 4:00 PM',
-    biometricDeskHours: 'Monday to Friday: 8:00 AM - 4:00 PM',
-    capacityPerSlot: 35,
-  },
-  {
-    id: 'bacoor-city-jail-male',
-    name: 'BJMP Bacoor City Jail - Male Dormitory',
-    region: 'Region IV-A (CALABARZON)',
-    municipality: 'Bacoor City, Cavite',
-    address: 'Molino Boulevard, Brgy. Bayanan, Bacoor City, Cavite',
-    contactNumber: '(046) 434-1188 / +63 919 443 1920',
-    visitingDays: 'Wednesday to Sunday',
-    visitingHours: '9:00 AM - 3:30 PM',
-    biometricDeskHours: 'Monday to Friday: 8:00 AM - 4:00 PM',
-    capacityPerSlot: 35,
-  },
 ];
 
 export const SAMPLE_PDL_ROSTER: PDL[] = [

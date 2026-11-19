@@ -718,6 +718,11 @@ export async function createPdl(pdl: any) {
     ...pdl,
     propertyReceipt: { ...(pdl.propertyReceipt || {}), receiptNumber },
   };
+  const dateOfBirth = String(pdl.dateOfBirth || '').slice(0, 10);
+  const dateCommitted = String(pdl.dateCommitted || '').slice(0, 10);
+  const calculatedAgeAtAdmission = ageOn(dateOfBirth, dateCommitted);
+  if (calculatedAgeAtAdmission === null) throw new Error('Enter a valid Date of Birth and Date Committed to calculate Age at Admission.');
+  if (calculatedAgeAtAdmission < 18) throw new Error('A PDL must be at least 18 years old on the Date Committed.');
   const sex = pdl.sex === 'Female' ? 'Female' : 'Male';
   const imusFacilityId = sex === 'Female' ? 'imus-city-jail-female' : 'imus-city-jail-male';
   const [owners]=await conn.query<mysql.RowDataPacket[]>('SELECT id FROM pdls WHERE pdl_number=? FOR UPDATE',[pdlNumber]);
@@ -755,7 +760,7 @@ export async function createPdl(pdl: any) {
       pdl.bjmpIdNumber || null,
       pdl.lastName || pdl.last_name, pdl.firstName || pdl.first_name,
       pdl.middleName || '', pdl.suffix || '',
-      pdl.aliases || '', pdl.dateOfBirth || null, pdl.ageAtAdmission || null,
+      pdl.aliases || '', dateOfBirth, calculatedAgeAtAdmission,
       pdl.placeOfBirth || '', pdl.sex || 'Male',
       pdl.civilStatus || '', pdl.citizenship || '',
       pdl.religion || '', pdl.tribalAffiliation || '',
@@ -767,7 +772,7 @@ export async function createPdl(pdl: any) {
       pdl.mannerism || '', pdl.dialectsSpoken || '',
       pdl.bertillionMarks || '', pdl.emergencyContactPerson || '',
       pdl.emergencyContactRelation || '', pdl.emergencyContactAddress || '',
-      emergencyContactPhone, pdl.dateCommitted || null,
+      emergencyContactPhone, dateCommitted,
       imusFacilityId,
       pdl.cellDormitory || '', pdl.status || 'In Custody',
       pdl.primaryOffense || '', pdl.courtBranch || '', pdl.presidingJudge || '',

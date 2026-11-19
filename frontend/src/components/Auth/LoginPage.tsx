@@ -25,9 +25,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         <div className="flex items-center gap-3.5 mb-7">
           <img src="/assets/bjmp_icon.png" alt="BJMP" className="w-12 h-12 object-contain shrink-0" />
           <div>
-            <p className="text-[10px] uppercase tracking-[0.16em] font-bold text-blue-300">BJMP Bacoor</p>
+            <p className="text-[10px] uppercase tracking-[0.16em] font-bold text-blue-300">BJMP Imus</p>
             <h1 className="text-lg font-extrabold text-white tracking-tight">Visitation Management System</h1>
-            <p className="text-[11px] text-slate-300">Bacoor, Cavite</p>
+            <p className="text-[11px] text-slate-300">Imus City, Cavite</p>
           </div>
         </div>
 

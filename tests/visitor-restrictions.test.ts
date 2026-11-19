@@ -120,6 +120,12 @@ before(async () => {
     const qr = await admin.request(`/visitor-records/admin/visitors/${visitor.id}/qr`);
     assert.equal(qr.status, 200, JSON.stringify(qr.body));
     visitors.get(name)!.qr = qr.body.qr_token;
+    const idDocument = await admin.request(`/visitor-records/admin/visitors/${visitor.id}/identity-document`, {
+      idType: 'Synthetic Test ID',
+      idNumber: `TEST-${visitor.id}`,
+      imageDataUrl: signatureData,
+    });
+    assert.equal(idDocument.status, 201, JSON.stringify(idDocument.body));
   }
 });
 
@@ -152,10 +158,14 @@ async function verify(visitorName: string, pdlId: string) {
 }
 
 async function guestCheckIn(visitorName: string) {
-  const visitor = visitors.get(visitorName)!;
-  return worker.request('/visitor-records/worker/guest-checkins', {
-    visitorId: visitor.id,
-    fullName: visitorName,
+  const nameParts = visitorName.split(' ');
+  const firstName = nameParts.shift() || '';
+  const lastName = nameParts.pop() || firstName;
+  const middleName = nameParts.join(' ');
+  const ticket = await worker.request('/visitor-records/worker/guest-tickets', {
+    firstName,
+    middleName,
+    lastName,
     gender: 'Female',
     address: 'Synthetic test address',
     age: 32,
@@ -163,18 +173,26 @@ async function guestCheckIn(visitorName: string) {
     purposeOfVisit: 'Authorized facility business for test purposes',
     signatureData,
   });
+  if (ticket.status !== 201) return ticket;
+  const lookup = await worker.request('/visitor-records/worker/guest-tickets/lookup', { qrToken: ticket.body.qrToken });
+  assert.equal(lookup.status, 200, JSON.stringify(lookup.body));
+  assert.equal(lookup.body.action, 'CHECK_IN');
+  assert.equal(lookup.body.guest_ticket_code, ticket.body.guestTicketCode);
+  const checkedIn = await worker.request(`/visitor-records/worker/guest-tickets/${ticket.body.id}/check-in`, { qrToken: ticket.body.qrToken });
+  return { status: checkedIn.status, body: { ...ticket.body, ...checkedIn.body } };
 }
 
 async function pdlCheckIn(visitorName: string, pdlId: string) {
   return worker.request('/visitor-records/worker/pdl-checkins', {
     visitorId: visitors.get(visitorName)!.id,
     pdlId,
+    qrToken: visitors.get(visitorName)!.qr,
     signatureData,
   });
 }
 
-async function checkOut(type: 'PDL' | 'GUEST', id: string) {
-  const result = await worker.request(`/visitor-records/worker/visits/${type}/${id}/checkout`, {}, 'POST');
+async function checkOut(type: 'PDL' | 'GUEST', id: string, qrToken: string) {
+  const result = await worker.request(`/visitor-records/worker/visits/${type}/${id}/checkout`, { qrToken });
   assert.equal(result.status, 200, JSON.stringify(result.body));
 }
 
@@ -193,10 +211,14 @@ test('PDL-specific, facility-wide, temporary, and removed restrictions follow sc
   assert.equal(allowedB.body.allowed, true);
   const pdlVisit = await pdlCheckIn('Multi PDL Visitor', pdlB);
   assert.equal(pdlVisit.status, 201, JSON.stringify(pdlVisit.body));
-  await checkOut('PDL', pdlVisit.body.id);
+  await checkOut('PDL', pdlVisit.body.id, multi.qr);
   const guestVisit = await guestCheckIn('Multi PDL Visitor');
   assert.equal(guestVisit.status, 201, JSON.stringify(guestVisit.body));
-  await checkOut('GUEST', guestVisit.body.id);
+  assert.match(guestVisit.body.guestTicketCode, /^GUEST-/);
+  assert.equal(guestVisit.body.visitorCode, undefined, 'a guest ticket does not create a permanent Visitor ID');
+  const [[guestNameParts]] = await db.pool.query('SELECT visitor_first_name,visitor_middle_name,visitor_last_name FROM guest_visitation_logs WHERE id=?', [guestVisit.body.id]);
+  assert.deepEqual(guestNameParts, { visitor_first_name: 'Multi', visitor_middle_name: 'PDL', visitor_last_name: 'Visitor' });
+  await checkOut('GUEST', guestVisit.body.id, guestVisit.body.qrToken);
   assert.equal((await admin.request(`/visitor-records/admin/visitors/${multi.id}/qr`)).body.qr_token, multi.qr);
 
   const single = await restrict('Single PDL Visitor', 'PDL', pdlA);
@@ -205,13 +227,12 @@ test('PDL-specific, facility-wide, temporary, and removed restrictions follow sc
   assert.equal((await verify('Single PDL Visitor', pdlB)).body.code, 'UNAUTHORIZED');
   const singleGuest = await guestCheckIn('Single PDL Visitor');
   assert.equal(singleGuest.status, 201, JSON.stringify(singleGuest.body));
-  await checkOut('GUEST', singleGuest.body.id);
+  await checkOut('GUEST', singleGuest.body.id, singleGuest.body.qrToken);
 
   const facility = await restrict('Facility Visitor', 'FACILITY');
   assert.equal(facility.status, 201, JSON.stringify(facility.body));
   assert.equal((await verify('Facility Visitor', pdlA)).body.code, 'FACILITY_RESTRICTION');
   assert.equal((await pdlCheckIn('Facility Visitor', pdlA)).status, 403);
-  assert.equal((await guestCheckIn('Facility Visitor')).status, 403);
 
   const tempUntil = new Date(Date.now() + 60000).toISOString();
   const temporary = await restrict('Temporary Visitor', 'PDL', pdlA, tempUntil);
@@ -238,20 +259,26 @@ test('PDL-specific, facility-wide, temporary, and removed restrictions follow sc
 
 test('worker desk scans QR codes and rejects disabled fingerprint commands', async () => {
   const address = base.replace(/^http/, 'ws').replace(/\/api$/, '/hardware');
-  const nextMessage = async (socket: WebSocket) => {
-    const [raw] = await once(socket, 'message', { signal: AbortSignal.timeout(5000) });
-    return JSON.parse(raw.toString());
-  };
+  const nextMessage = async (socket: WebSocket, label: string) => new Promise<any>((resolve, reject) => {
+    const cleanup = () => { clearTimeout(timer); socket.off('message', onMessage); socket.off('close', onClose); socket.off('error', onError); };
+    const onMessage = (raw: Buffer) => { cleanup(); resolve(JSON.parse(raw.toString())); };
+    const onClose = (code: number, reason: Buffer) => { cleanup(); reject(new Error(`WebSocket closed while waiting for ${label}: ${code} ${reason.toString()}`)); };
+    const onError = (error: Error) => { cleanup(); reject(new Error(`WebSocket error while waiting for ${label}: ${error.message}`)); };
+    const timer = setTimeout(() => { cleanup(); reject(new Error(`Timed out waiting for WebSocket message: ${label}`)); }, 5000);
+    socket.once('message', onMessage);
+    socket.once('close', onClose);
+    socket.once('error', onError);
+  });
   const device = new WebSocket(address);
   let desk: WebSocket | undefined;
   try {
     await once(device, 'open', { signal: AbortSignal.timeout(5000) });
-    const authenticated = nextMessage(device);
+    const authenticated = nextMessage(device, 'hardware gateway authentication');
     device.send(JSON.stringify({ type: 'AUTHENTICATE', device: 'esp32e', token: hardwareToken }));
     assert.equal((await authenticated).type, 'AUTHENTICATED');
 
     desk = new WebSocket(address, { headers: { Cookie: worker.cookieHeader() } });
-    assert.equal((await nextMessage(desk)).payload.deviceConnected, true);
+    assert.equal((await nextMessage(desk, 'worker socket handshake')).payload.deviceConnected, true);
     const code = visitors.get('Multi PDL Visitor')!.qr;
     const events = [
       { type: 'QR_SCANNED', payload: { code } },
@@ -259,10 +286,10 @@ test('worker desk scans QR codes and rejects disabled fingerprint commands', asy
     ];
     for (const event of events) {
       const requestId = randomBytes(16).toString('hex');
-      const command = nextMessage(device);
+      const command = nextMessage(device, `device command ${event.type}`);
       desk.send(JSON.stringify({ type: 'COMMAND', requestId, payload: { action: 'QR_SCAN_START' } }));
       assert.deepEqual(await command, { type: 'COMMAND', requestId, payload: { action: 'QR_SCAN_START' } });
-      const received = nextMessage(desk);
+      const received = nextMessage(desk, `worker scan event ${event.type}`);
       device.send(JSON.stringify({ ...event, requestId }));
       assert.deepEqual(await received, { ...event, requestId });
     }
@@ -282,7 +309,7 @@ test('worker desk scans QR codes and rejects disabled fingerprint commands', asy
     });
     for (const action of ['FINGERPRINT_ENROLL', 'FINGERPRINT_VERIFY']) {
       const requestId = randomBytes(16).toString('hex');
-      const rejected = nextMessage(desk);
+      const rejected = nextMessage(desk, `fingerprint rejection ${action}`);
       desk.send(JSON.stringify({ type: 'COMMAND', requestId, payload: { action, visitorId: visitor.id, pdlId: pdlB } }));
       assert.deepEqual(await rejected, {
         type: 'DEVICE_ERROR', requestId, payload: { message: 'Fingerprint scanning is disabled.' },
@@ -291,10 +318,10 @@ test('worker desk scans QR codes and rejects disabled fingerprint commands', asy
 
     // A QR scan still works after fingerprint requests have been rejected.
     const requestId = randomBytes(16).toString('hex');
-    const command = nextMessage(device);
+    const command = nextMessage(device, 'final QR scan command');
     desk.send(JSON.stringify({ type: 'COMMAND', requestId, payload: { action: 'QR_SCAN_START' } }));
     assert.deepEqual(await command, { type: 'COMMAND', requestId, payload: { action: 'QR_SCAN_START' } });
-    const received = nextMessage(desk);
+    const received = nextMessage(desk, 'final QR scan event');
     device.send(JSON.stringify({ type: 'QR_SCANNED', requestId, payload: { code } }));
     assert.deepEqual(await received, { type: 'QR_SCANNED', requestId, payload: { code } });
     assert.deepEqual(forwardedFingerprintCommands, []);

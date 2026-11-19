@@ -22,7 +22,7 @@ function setCookie(s:Response,key:string,value:string,seconds:number,path='/') {
 function clear(s:Response){setCookie(s,name,'',0);}
 function clearChallenge(s:Response){setCookie(s,challengeName,'',0,'/api/auth');}
 async function issue(u:any,s:Response){const t=randomBytes(32).toString('hex'),seconds=Number(process.env.SESSION_TTL_HOURS||12)*3600;await createSession(sum(t),u.id,new Date(Date.now()+seconds*1000));setCookie(s,name,t,seconds);}
-export async function resolveSocketSession(cookieHeader:string|undefined){const raw=(cookieHeader||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='))?.slice(name.length+1);if(!raw)return null;const user=await getSessionUser(sum(raw));return user&&user.role!=='VISITOR'&&!['SUSPENDED','REJECTED','INACTIVE'].includes(user.accountStatus)&&!pendingContact(user)?{id:String(user.id),role:user.role,officerDuties:user.officerDuties,sessionId:sum(raw)}:null;}
+export async function resolveSocketSession(cookieHeader:string|undefined){const raw=(cookieHeader||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='))?.slice(name.length+1);if(!raw)return null;const user=await getSessionUser(sum(raw));return user&&user.role!=='VISITOR'&&!['SUSPENDED','REJECTED','INACTIVE'].includes(user.accountStatus)&&!pendingContact(user)?{id:String(user.id),role:user.role,officerDuties:user.officerDuties,email:user.email,emailVerified:user.emailVerified,mobileNumber:user.mobileNumber,phoneVerified:user.phoneVerified,contactAccessPolicy:user.contactAccessPolicy,sessionId:sum(raw)}:null;}
 export async function auth(q:Request,s:Response,n:NextFunction){try{const t=cookie(q);if(!t)return s.status(401).json({error:'Please sign in to continue.'});const u=await getSessionUser(sum(t));if(!u||u.role==='VISITOR'||['SUSPENDED','REJECTED','INACTIVE'].includes(u.accountStatus)){clear(s);return s.status(401).json({error:'Session expired or account unavailable. Please sign in again.'});}(q as any).user=u;n();}catch{s.status(500).json({error:'Session validation failed.'});}}
 export function admin(q:Request,s:Response,n:NextFunction){if(!['ADMIN','SUPER_ADMIN'].includes((q as any).user?.role))return s.status(403).json({error:'You do not have permission.'});n();}
 export function hasDuty(user:any,duty:string){if(!user||pendingContact(user))return false;if(['ADMIN','SUPER_ADMIN'].includes(user.role))return true;if(user.role==='OFFICER')return user.officerDuties?.includes(duty)===true;return (duty==='GATE'&&['WORKER','GUARD'].includes(user.role))||(duty==='RECORDS'&&user.role==='WORKER')||(duty==='IDENTITY_REVIEW'&&user.role==='VERIFICATION_OFFICER');}
@@ -40,6 +40,8 @@ export async function issueCode(u:any,contact:Contact,purpose:string,binding='')
  return delivery.status==='MOCK'?code:undefined;
 }
 function codeError(s:Response,result:string){return s.status(result==='LOCKED'?429:400).json({error:result==='EXPIRED'?'Code expired. Request a new code.':result==='LOCKED'?'Too many attempts. Request a new code later.':'Invalid or already used code.'});}
+
+r.post('/register', loginLim, (_q, s) => s.status(410).json({ error: 'Visitor accounts must be registered by authorized personnel.' }));
 
 r.post('/login',loginLim,async(q,s)=>{
  try {

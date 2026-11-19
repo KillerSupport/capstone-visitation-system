@@ -4,12 +4,12 @@ import {
   Check, AlertTriangle, Sparkles, Plus, Trash2, Camera,
   Package, Calendar, CheckSquare, Fingerprint
 } from 'lucide-react';
-import { PDL, MaritalStatus, PDLBodyMark, UserAddress } from '../../types';
+import { PDL, MaritalStatus, PDLBodyMark, PDLCase, PDLPreviousRecord, PDLSentenceGcta, UserAddress } from '../../types';
 import { BJMP_JAIL_FACILITIES } from '../../data/bjmpData';
 import { BodyMarkPicker } from './BodyMarkPicker';
 import { SignatureCapture } from '../Common/SignatureCapture';
 import { AddressFields, addressFromSaved, formatAddress } from '../Common/AddressFields';
-import { MobileInput, mobileDigits, todayInManila } from '../Common/IdentityFields';
+import { ageOnDate, MobileInput, mobileDigits, todayInManila } from '../Common/IdentityFields';
 import { api } from '../../services/api';
 
 interface PDLRegistrationModalProps {
@@ -40,6 +40,14 @@ const IMUS_COURT_BRANCH_SUGGESTIONS = [
   'RTC Family Court Branch 4, City of Imus, Cavite',
   ...[1, 2, 3, 4].map((branch) => `MTCC Branch ${branch}, City of Imus, Cavite`),
 ];
+const SENTENCE_GCTA_FIELDS: { key: keyof PDLSentenceGcta; label: string; type: 'text' | 'date' }[] = [
+  { key: 'minimum', label: 'Sentence minimum', type: 'text' },
+  { key: 'maximum', label: 'Sentence maximum', type: 'text' },
+  { key: 'expirationWithoutGctaMin', label: 'Expiration without GCTA — minimum', type: 'date' },
+  { key: 'expirationWithoutGctaMax', label: 'Expiration without GCTA — maximum', type: 'date' },
+  { key: 'expirationWithGctaMin', label: 'Expiration with GCTA — minimum', type: 'date' },
+  { key: 'expirationWithGctaMax', label: 'Expiration with GCTA — maximum', type: 'date' },
+];
 
 export const PDLRegistrationModal: React.FC<PDLRegistrationModalProps> = ({
   onClose,
@@ -65,10 +73,10 @@ export const PDLRegistrationModal: React.FC<PDLRegistrationModalProps> = ({
     existingPdl?.bjmpIdNumber || '');
   const [sex, setSex] = useState<'Male' | 'Female'>(existingPdl?.sex || 'Male');
   const [dateOfBirth, setDateOfBirth] = useState(existingPdl?.dateOfBirth || '');
-  const [ageAtAdmission, setAgeAtAdmission] = useState<number>(existingPdl?.ageAtAdmission || 0);
   const [placeOfBirth, setPlaceOfBirth] = useState(existingPdl?.placeOfBirth || '');
   const [civilStatus, setCivilStatus] = useState<MaritalStatus>(existingPdl?.civilStatus || 'Single');
   const [citizenship, setCitizenship] = useState(existingPdl?.citizenship || 'Filipino');
+  const [race, setRace] = useState(existingPdl?.race || '');
   const [religion, setReligion] = useState(existingPdl?.religion || '');
   const [tribalAffiliation, setTribalAffiliation] = useState(existingPdl?.tribalAffiliation || '');
   const [presentAddress, setPresentAddress] = useState<UserAddress>(addressFromSaved(existingPdl?.presentAddress || '', existingPdl?.presentAddressDetails));
@@ -103,6 +111,7 @@ export const PDLRegistrationModal: React.FC<PDLRegistrationModalProps> = ({
   const [motherAddress, setMotherAddress] = useState<UserAddress>(addressFromSaved(existingPdl?.motherAddress || '', existingPdl?.motherAddressDetails));
   const [numberOfChildren, setNumberOfChildren] = useState<number>(existingPdl?.numberOfChildren || 0);
   const [childrenNamesStr, setChildrenNamesStr] = useState(existingPdl?.childrenNames?.join(', ') || '');
+  const [nearestKinName, setNearestKinName] = useState(existingPdl?.nearestKinName || existingPdl?.emergencyContactPerson || '');
   const [emergencyContactPerson, setEmergencyContactPerson] = useState(
     existingPdl?.emergencyContactPerson || '');
   const [emergencyContactRelation, setEmergencyContactRelation] = useState(
@@ -112,8 +121,13 @@ export const PDLRegistrationModal: React.FC<PDLRegistrationModalProps> = ({
 
   // Arrest & Intake
   const [dateCommitted, setDateCommitted] = useState(
-    existingPdl?.dateCommitted || new Date().toISOString().split('T')[0]
+    existingPdl?.dateCommitted || todayInManila()
   );
+  const dateOfReport = existingPdl?.dateOfReport || todayInManila();
+  const [dateReceived, setDateReceived] = useState(existingPdl?.dateReceived || '');
+  const [dateTransferred, setDateTransferred] = useState(existingPdl?.dateTransferred || '');
+  const [receivingJail, setReceivingJail] = useState(existingPdl?.receivingJail || '');
+  const ageAtAdmission = dateOfBirth && dateCommitted ? ageOnDate(dateOfBirth, dateCommitted) : null;
   const [timeAndDateOfArrest, setTimeAndDateOfArrest] = useState(
     existingPdl?.timeAndDateOfArrest || '');
   const [placeOfArrest, setPlaceOfArrest] = useState(
@@ -142,6 +156,17 @@ export const PDLRegistrationModal: React.FC<PDLRegistrationModalProps> = ({
   const [counts1, setCounts1] = useState<number>(existingPdl?.cases?.[0]?.counts || 1);
   const [dateCrimeCommitted, setDateCrimeCommitted] = useState(
     existingPdl?.dateCrimeCommitted || '');
+  const [dateFiled, setDateFiled] = useState(existingPdl?.cases?.[0]?.dateFiled || '');
+  const [primarySentence, setPrimarySentence] = useState<PDLSentenceGcta>(
+    { ...(existingPdl?.sentence || {}), ...(existingPdl?.cases?.[0]?.sentence || {}) });
+  const [additionalCases, setAdditionalCases] = useState<PDLCase[]>(() => {
+    if ((existingPdl?.cases?.length || 0) > 1) return (existingPdl?.cases || []).slice(1).map((record) => ({ ...record, sentence: { ...record.sentence } }));
+    return (existingPdl?.criminalCaseNumbers || []).slice(1).map((caseNumber) => ({
+      caseNumber, offense: '', courtBranch: existingPdl?.courtBranch || '', caseStatus: '',
+    }));
+  });
+  const [previousCriminalRecords, setPreviousCriminalRecords] = useState<PDLPreviousRecord[]>(
+    (existingPdl?.previousCriminalRecords || []).map((record) => ({ ...record })));
   const [courtBranch, setCourtBranch] = useState(
     existingPdl?.courtBranch || '');
   const [presidingJudge, setPresidingJudge] = useState(
@@ -184,6 +209,7 @@ export const PDLRegistrationModal: React.FC<PDLRegistrationModalProps> = ({
   const [chkCommitmentInfo, setChkCommitmentInfo] = useState(existingPdl?.documentsChecklist?.commitmentInformation ?? false);
   const [chkGctaCalc, setChkGctaCalc] = useState(existingPdl?.documentsChecklist?.computationOfGcta ?? false);
   const [chkCertDetention, setChkCertDetention] = useState(existingPdl?.documentsChecklist?.certificateOfDetention ?? false);
+  const [chkCertAppeal, setChkCertAppeal] = useState(existingPdl?.documentsChecklist?.certificateOfAppealNonAppeal ?? false);
   const [chkHealthCert, setChkHealthCert] = useState(existingPdl?.documentsChecklist?.healthCertificates ?? false);
   const [chkDde, setChkDde] = useState(existingPdl?.documentsChecklist?.ddeResult ?? false);
   const [ra10592Signed, setRa10592Signed] = useState(existingPdl?.ra10592ManifestationSigned ?? false);
@@ -198,7 +224,6 @@ export const PDLRegistrationModal: React.FC<PDLRegistrationModalProps> = ({
     setPdlNumber('');
     setSex('Male');
     setDateOfBirth('1994-09-28');
-    setAgeAtAdmission(30);
     setPlaceOfBirth('Imus City, Cavite');
     setCivilStatus('Married');
     setCitizenship('Filipino');
@@ -225,7 +250,7 @@ export const PDLRegistrationModal: React.FC<PDLRegistrationModalProps> = ({
     setMotherName('Rosalinda Flores Villarama');
     setMotherAddress(addressFromSaved('Brgy. Malagasang 2-A, Imus City, Cavite'));
     setNumberOfChildren(2);
-    setChildrenNamesStr('Christian Villarama (7 y/o), Chloe Villarama (3 y/o)');
+    setChildrenNamesStr('Christian Villarama, Chloe Villarama');
     setEmergencyContactPerson('Clarissa Manalo Villarama');
     setEmergencyContactRelation('Spouse');
     setEmergencyContactAddress(addressFromSaved('Blk 8 Lot 15, Greenstate Subd., Brgy. Malagasang 2-A, Imus City, Cavite'));
@@ -270,8 +295,38 @@ export const PDLRegistrationModal: React.FC<PDLRegistrationModalProps> = ({
     setPropertyItems(next);
   };
 
+  const updateAdditionalCase = (index: number, patch: Partial<PDLCase>) => {
+    setAdditionalCases((current) => current.map((record, itemIndex) => itemIndex === index
+      ? { ...record, ...patch, sentence: patch.sentence ? { ...record.sentence, ...patch.sentence } : record.sentence }
+      : record));
+  };
+  const updateAdditionalCaseSentence = (index: number, key: keyof PDLSentenceGcta, value: string) => {
+    setAdditionalCases((current) => current.map((record, itemIndex) => itemIndex === index
+      ? { ...record, sentence: { ...(record.sentence || {}), [key]: value } }
+      : record));
+  };
+  const addAdditionalCase = () => setAdditionalCases((current) => [
+    ...current,
+    { caseNumber: '', offense: '', courtBranch: '', caseStatus: '', sentence: {} },
+  ]);
+  const updatePreviousRecord = (index: number, patch: Partial<PDLPreviousRecord>) => {
+    setPreviousCriminalRecords((current) => current.map((record, itemIndex) => itemIndex === index
+      ? { ...record, ...patch }
+      : record));
+  };
+  const addPreviousRecord = () => setPreviousCriminalRecords((current) => [
+    ...current,
+    { caseNumber: '', offense: '', court: '', sentence: '', dateArrested: '', dateReleased: '', modeOfRelease: '' },
+  ]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (ageAtAdmission === null || ageAtAdmission < 18) {
+      setActiveTab('DEMOGRAPHICS');
+      setSaveError('Age at Admission is calculated from Date of Birth and Date Committed. The PDL must be at least 18 on the commitment date.');
+      return;
+    }
 
     const caseNumberRemainder = caseNumberSuffix.trim().replace(/^CC-/i, '');
     const caseNumber1 = caseNumberRemainder ? `CC-${caseNumberRemainder}` : '';
@@ -301,10 +356,11 @@ export const PDLRegistrationModal: React.FC<PDLRegistrationModalProps> = ({
       aliases,
       sex,
       dateOfBirth,
-      ageAtAdmission: Number(ageAtAdmission) || undefined,
+      ageAtAdmission,
       placeOfBirth,
       civilStatus,
       citizenship,
+      race,
       religion,
       tribalAffiliation,
       presentAddress: formatAddress(presentAddress),
@@ -336,12 +392,17 @@ export const PDLRegistrationModal: React.FC<PDLRegistrationModalProps> = ({
       motherAddressDetails: motherAddress,
       numberOfChildren: Number(numberOfChildren) || 0,
       childrenNames: childrenArr,
+      nearestKinName,
       emergencyContactPerson,
       emergencyContactRelation,
       emergencyContactAddress: formatAddress(emergencyContactAddress),
       emergencyContactAddressDetails: emergencyContactAddress,
       emergencyContactPhone: emergencyContactPhone ? `+63${emergencyContactPhone}` : '',
       dateCommitted,
+      dateOfReport,
+      dateReceived,
+      dateTransferred,
+      receivingJail,
       dateCrimeCommitted,
       timeAndDateOfArrest,
       placeOfArrest,
@@ -356,22 +417,26 @@ export const PDLRegistrationModal: React.FC<PDLRegistrationModalProps> = ({
         'Spouse', 'Parent', 'Child', 'Sibling', 'Legal Counsel'
       ],
       primaryOffense,
-      criminalCaseNumbers: [caseNumber1,...(existingPdl?.criminalCaseNumbers||[]).slice(1)].filter(Boolean),
+      criminalCaseNumbers: [caseNumber1, ...additionalCases.map((record) => record.caseNumber.trim())].filter(Boolean),
       cases: [
         {
           caseNumber: caseNumber1,
           offense: primaryOffense,
           counts: counts1,
           dateCrimeCommitted,
+          dateFiled,
           courtBranch,
           presidingJudge,
           caseStatus,
+          sentence: primarySentence,
         },
-        ...(existingPdl?.cases||[]).slice(1),
-      ].filter(record=>Boolean(record.caseNumber)),
+        ...additionalCases,
+      ].filter((record) => Boolean(record.caseNumber.trim())),
       courtBranch,
       presidingJudge,
       caseStatus,
+      sentence: primarySentence,
+      previousCriminalRecords: previousCriminalRecords.filter((record) => Object.values(record).some((value) => String(value || '').trim())),
       hearingStage: {
         arraignment: stageArraignment,
         preTrial: stagePreTrial,
@@ -388,6 +453,7 @@ export const PDLRegistrationModal: React.FC<PDLRegistrationModalProps> = ({
         commitmentInformation: chkCommitmentInfo,
         computationOfGcta: chkGctaCalc,
         certificateOfDetention: chkCertDetention,
+        certificateOfAppealNonAppeal: chkCertAppeal,
         healthCertificates: chkHealthCert,
         ddeResult: chkDde,
       },
@@ -648,14 +714,14 @@ export const PDLRegistrationModal: React.FC<PDLRegistrationModalProps> = ({
                 <div>
                   <label className="block font-semibold text-slate-300 mb-1">Age at Admission *</label>
                   <input
-                    type="number"
-                    min={18}
-                    max={99}
-                    required
-                    value={ageAtAdmission||''}
-                    onChange={(e) => setAgeAtAdmission(Number(e.target.value))}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-slate-100 focus:outline-none focus:border-blue-400"
+                    type="text"
+                    readOnly
+                    aria-readonly="true"
+                    value={ageAtAdmission ?? ''}
+                    placeholder="Enter date of birth and date committed"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-slate-300"
                   />
+                  <p className="mt-1 text-xs text-slate-400">Calculated automatically from Date of Birth and Date Committed.</p>
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-300 mb-1">Citizenship</label>
@@ -663,6 +729,15 @@ export const PDLRegistrationModal: React.FC<PDLRegistrationModalProps> = ({
                     type="text"
                     value={citizenship}
                     onChange={(e) => setCitizenship(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-slate-100 focus:outline-none focus:border-blue-400"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-300 mb-1">Race</label>
+                  <input
+                    type="text"
+                    value={race}
+                    onChange={(e) => setRace(e.target.value)}
                     className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-slate-100 focus:outline-none focus:border-blue-400"
                   />
                 </div>
@@ -936,10 +1011,10 @@ export const PDLRegistrationModal: React.FC<PDLRegistrationModalProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-300 mb-1">Children Names & Ages</label>
+                    <label className="block font-semibold text-slate-300 mb-1">Children's Names (Family Information Only)</label>
                     <input
                       type="text"
-                      placeholder="e.g. John (7), Mary (4)"
+                      placeholder="e.g. John, Mary"
                       value={childrenNamesStr}
                       onChange={(e) => setChildrenNamesStr(e.target.value)}
                       className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-slate-100 focus:outline-none focus:border-blue-400"
@@ -949,6 +1024,15 @@ export const PDLRegistrationModal: React.FC<PDLRegistrationModalProps> = ({
               </div>
 
               <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block font-semibold text-slate-300 mb-1">Name of Nearest Kin</label>
+                  <input
+                    type="text"
+                    value={nearestKinName}
+                    onChange={(e) => setNearestKinName(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-slate-100 focus:outline-none focus:border-blue-400"
+                  />
+                </div>
                 <div>
                   <label className="block font-semibold text-slate-300 mb-1">Father's Full Name (Pangalan ng Ama)</label>
                   <input
@@ -976,7 +1060,7 @@ export const PDLRegistrationModal: React.FC<PDLRegistrationModalProps> = ({
 
               <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
                 <h4 className="font-bold text-blue-300 text-xs uppercase tracking-wider">
-                  Emergency Contact / Nearest Kin (Tatawagan kung may Emergency)
+                  Emergency Contact (Tatawagan kung may Emergency)
                 </h4>
                 <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
                   <div>
@@ -1020,10 +1104,21 @@ export const PDLRegistrationModal: React.FC<PDLRegistrationModalProps> = ({
                   <input
                     type="date"
                     required
+                    min={dateOfBirth || undefined}
                     value={dateCommitted}
                     onChange={(e) => setDateCommitted(e.target.value)}
                     className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-slate-100 focus:outline-none focus:border-blue-400"
                   />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-300 mb-1">Date of Booking Report (Automatic)</label>
+                  <input
+                    type="date"
+                    readOnly
+                    value={dateOfReport}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-slate-300"
+                  />
+                  <p className="mt-1 text-[10px] text-slate-400">Set to today automatically when this form is opened.</p>
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-300 mb-1">Time & Date of Arrest (PNP / NBI / PDEA)</label>
@@ -1126,6 +1221,24 @@ export const PDLRegistrationModal: React.FC<PDLRegistrationModalProps> = ({
                 </div>
               </div>
 
+              <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
+                <h4 className="font-bold text-blue-300 text-xs uppercase tracking-wider">Jail Receipt and Transfer History</h4>
+                <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="block font-semibold text-slate-300 mb-1">Date Received</label>
+                    <input type="date" value={dateReceived} onChange={(e) => setDateReceived(e.target.value)} className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-slate-100 focus:outline-none focus:border-blue-400" />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-300 mb-1">Date Transferred</label>
+                    <input type="date" value={dateTransferred} onChange={(e) => setDateTransferred(e.target.value)} className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-slate-100 focus:outline-none focus:border-blue-400" />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-300 mb-1">Receiving Jail</label>
+                    <input type="text" value={receivingJail} onChange={(e) => setReceivingJail(e.target.value)} placeholder="Jail facility name, if transferred" className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-slate-100 focus:outline-none focus:border-blue-400" />
+                  </div>
+                </div>
+              </div>
+
             </div>
           )}
 
@@ -1140,7 +1253,7 @@ export const PDLRegistrationModal: React.FC<PDLRegistrationModalProps> = ({
                   Primary Criminal Case & Judicial Information
                 </h4>
 
-                <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-4">
                   <div>
                     <label className="block font-semibold text-slate-300 mb-1">Criminal Case Number *</label>
                     <div className="flex overflow-hidden rounded-lg border border-slate-700 bg-slate-900 focus-within:border-blue-400">
@@ -1173,6 +1286,15 @@ export const PDLRegistrationModal: React.FC<PDLRegistrationModalProps> = ({
                       type="date"
                       value={dateCrimeCommitted}
                       onChange={(e) => setDateCrimeCommitted(e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-slate-100 focus:outline-none focus:border-blue-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-300 mb-1">Date Filed</label>
+                    <input
+                      type="date"
+                      value={dateFiled}
+                      onChange={(e) => setDateFiled(e.target.value)}
                       className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-slate-100 focus:outline-none focus:border-blue-400"
                     />
                   </div>
@@ -1234,6 +1356,62 @@ export const PDLRegistrationModal: React.FC<PDLRegistrationModalProps> = ({
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-slate-100 focus:outline-none focus:border-blue-400"
                   />
                 </div>
+
+                <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+                  <h5 className="mb-2 font-bold text-slate-200">Sentence and Expiration Estimates</h5>
+                  <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {SENTENCE_GCTA_FIELDS.map((field) => (
+                      <div key={field.key}>
+                        <label className="mb-1 block font-semibold text-slate-300">{field.label}</label>
+                        <input
+                          type={field.type}
+                          value={primarySentence[field.key] || ''}
+                          onChange={(e) => setPrimarySentence((current) => ({ ...current, [field.key]: e.target.value }))}
+                          placeholder={field.type === 'text' ? 'Enter as shown on the court document' : undefined}
+                          className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-slate-100 focus:outline-none focus:border-blue-400"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="font-bold text-white text-xs uppercase tracking-wider">Other Criminal Cases</h4>
+                    <p className="mt-1 text-[11px] text-slate-400">Add the remaining case rows from the PDL record and booking report.</p>
+                  </div>
+                  <button type="button" onClick={addAdditionalCase} className="inline-flex items-center gap-1 rounded-lg bg-blue-500 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-blue-400"><Plus className="h-3.5 w-3.5" /> Add Case</button>
+                </div>
+                {additionalCases.map((record, index) => (
+                  <div key={`additional-case-${index}`} className="space-y-3 rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h5 className="font-bold text-blue-300">Case {index + 2}</h5>
+                      <button type="button" onClick={() => setAdditionalCases((current) => current.filter((_, itemIndex) => itemIndex !== index))} className="inline-flex items-center gap-1 text-xs text-rose-300 hover:text-rose-200"><Trash2 className="h-3.5 w-3.5" /> Remove</button>
+                    </div>
+                    <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                      <div><label className="mb-1 block font-semibold text-slate-300">Criminal Case Number</label><input value={record.caseNumber} onChange={(e) => updateAdditionalCase(index, { caseNumber: e.target.value })} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 font-mono text-slate-100" /></div>
+                      <div><label className="mb-1 block font-semibold text-slate-300">Counts</label><input type="number" min={1} value={record.counts || ''} onChange={(e) => updateAdditionalCase(index, { counts: e.target.value ? Number(e.target.value) : undefined })} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-slate-100" /></div>
+                      <div><label className="mb-1 block font-semibold text-slate-300">Date Crime Committed</label><input type="date" value={record.dateCrimeCommitted || ''} onChange={(e) => updateAdditionalCase(index, { dateCrimeCommitted: e.target.value })} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-slate-100" /></div>
+                      <div><label className="mb-1 block font-semibold text-slate-300">Date Filed</label><input type="date" value={record.dateFiled || ''} onChange={(e) => updateAdditionalCase(index, { dateFiled: e.target.value })} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-slate-100" /></div>
+                    </div>
+                    <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+                      <div><label className="mb-1 block font-semibold text-slate-300">Offense / Violation</label><input value={record.offense} onChange={(e) => updateAdditionalCase(index, { offense: e.target.value })} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-slate-100" /></div>
+                      <div><label className="mb-1 block font-semibold text-slate-300">Court / Branch</label><input value={record.courtBranch} onChange={(e) => updateAdditionalCase(index, { courtBranch: e.target.value })} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-slate-100" /></div>
+                      <div><label className="mb-1 block font-semibold text-slate-300">Presiding Judge</label><input value={record.presidingJudge || ''} onChange={(e) => updateAdditionalCase(index, { presidingJudge: e.target.value })} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-slate-100" /></div>
+                      <div><label className="mb-1 block font-semibold text-slate-300">Case Status</label><input value={record.caseStatus} onChange={(e) => updateAdditionalCase(index, { caseStatus: e.target.value })} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-slate-100" /></div>
+                    </div>
+                    <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                      {SENTENCE_GCTA_FIELDS.map((field) => (
+                        <div key={field.key}>
+                          <label className="mb-1 block font-semibold text-slate-300">{field.label}</label>
+                          <input type={field.type} value={record.sentence?.[field.key] || ''} onChange={(e) => updateAdditionalCaseSentence(index, field.key, e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-slate-100" />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
               </div>
 
               {/* Hearing Status Checklist (Photo 9) */}
@@ -1297,6 +1475,33 @@ export const PDLRegistrationModal: React.FC<PDLRegistrationModalProps> = ({
                     <span className="text-slate-200">Decision / Promulgation</span>
                   </label>
                 </div>
+              </div>
+
+              <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="font-bold text-white text-xs uppercase tracking-wider">Previous Criminal Records</h4>
+                    <p className="mt-1 text-[11px] text-slate-400">Record earlier cases and their release details, if any.</p>
+                  </div>
+                  <button type="button" onClick={addPreviousRecord} className="inline-flex items-center gap-1 rounded-lg bg-blue-500 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-blue-400"><Plus className="h-3.5 w-3.5" /> Add Previous Record</button>
+                </div>
+                {previousCriminalRecords.map((record, index) => (
+                  <div key={`previous-record-${index}`} className="space-y-3 rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h5 className="font-bold text-blue-300">Previous Record {index + 1}</h5>
+                      <button type="button" onClick={() => setPreviousCriminalRecords((current) => current.filter((_, itemIndex) => itemIndex !== index))} className="inline-flex items-center gap-1 text-xs text-rose-300 hover:text-rose-200"><Trash2 className="h-3.5 w-3.5" /> Remove</button>
+                    </div>
+                    <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                      <div><label className="mb-1 block font-semibold text-slate-300">Case Number</label><input value={record.caseNumber} onChange={(e) => updatePreviousRecord(index, { caseNumber: e.target.value })} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 font-mono text-slate-100" /></div>
+                      <div><label className="mb-1 block font-semibold text-slate-300">Offense</label><input value={record.offense} onChange={(e) => updatePreviousRecord(index, { offense: e.target.value })} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-slate-100" /></div>
+                      <div><label className="mb-1 block font-semibold text-slate-300">Court</label><input value={record.court} onChange={(e) => updatePreviousRecord(index, { court: e.target.value })} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-slate-100" /></div>
+                      <div><label className="mb-1 block font-semibold text-slate-300">Sentence</label><input value={record.sentence} onChange={(e) => updatePreviousRecord(index, { sentence: e.target.value })} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-slate-100" /></div>
+                      <div><label className="mb-1 block font-semibold text-slate-300">Date Arrested</label><input type="date" value={record.dateArrested} onChange={(e) => updatePreviousRecord(index, { dateArrested: e.target.value })} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-slate-100" /></div>
+                      <div><label className="mb-1 block font-semibold text-slate-300">Date Released</label><input type="date" value={record.dateReleased} onChange={(e) => updatePreviousRecord(index, { dateReleased: e.target.value })} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-slate-100" /></div>
+                      <div className="sm:col-span-2 xl:col-span-3"><label className="mb-1 block font-semibold text-slate-300">Mode of Release</label><input value={record.modeOfRelease} onChange={(e) => updatePreviousRecord(index, { modeOfRelease: e.target.value })} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-slate-100" /></div>
+                    </div>
+                  </div>
+                ))}
               </div>
 
             </div>
@@ -1475,6 +1680,16 @@ export const PDLRegistrationModal: React.FC<PDLRegistrationModalProps> = ({
                       className="rounded accent-blue-500"
                     />
                     <span className="text-slate-200 font-medium">Certificate of Detention Form</span>
+                  </label>
+
+                  <label className="flex items-center space-x-2.5 bg-slate-900 p-2.5 rounded-lg border border-slate-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={chkCertAppeal}
+                      onChange={(e) => setChkCertAppeal(e.target.checked)}
+                      className="rounded accent-blue-500"
+                    />
+                    <span className="text-slate-200 font-medium">Certificate of Appeal / Non-Appeal</span>
                   </label>
 
                   <label className="flex items-center space-x-2.5 bg-slate-900 p-2.5 rounded-lg border border-slate-800 cursor-pointer">

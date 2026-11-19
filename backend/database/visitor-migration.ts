@@ -40,6 +40,23 @@ export async function migrateVisitorRecords(conn: PoolConnection) {
     FOREIGN KEY (visitor_record_id) REFERENCES visitor_records(id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
 
+  await conn.query(`CREATE TABLE IF NOT EXISTS visitor_identity_documents (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    visitor_record_id BIGINT NOT NULL UNIQUE,
+    id_type VARCHAR(80) NOT NULL,
+    id_number VARCHAR(100) NOT NULL,
+    id_type_key VARCHAR(80) NOT NULL,
+    id_number_key VARCHAR(100) NOT NULL,
+    image_mime VARCHAR(30) NOT NULL,
+    image_data LONGBLOB NOT NULL,
+    image_sha256 CHAR(64) NOT NULL,
+    recorded_by INT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_visitor_identity_number(id_type_key,id_number_key),
+    FOREIGN KEY (visitor_record_id) REFERENCES visitor_records(id),
+    FOREIGN KEY (recorded_by) REFERENCES users(id) ON DELETE SET NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+
   await conn.query(`CREATE TABLE IF NOT EXISTS visitor_fingerprint_identities (
     visitor_record_id BIGINT NOT NULL PRIMARY KEY,
     template_id SMALLINT UNSIGNED NOT NULL UNIQUE,
@@ -151,8 +168,32 @@ export async function migrateVisitorRecords(conn: PoolConnection) {
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
   await conn.query(`CREATE TABLE IF NOT EXISTS guest_visitation_logs (
     ${visitColumns},
-    purpose_of_visit VARCHAR(255) NOT NULL
+    visitor_first_name VARCHAR(100) NULL,
+    visitor_middle_name VARCHAR(100) NULL,
+    visitor_last_name VARCHAR(100) NULL,
+    visitor_suffix VARCHAR(30) NULL,
+    purpose_of_visit VARCHAR(255) NOT NULL,
+    guest_ticket_code VARCHAR(40) NULL UNIQUE,
+    guest_qr_token CHAR(64) NULL UNIQUE,
+    ticket_status VARCHAR(20) NOT NULL DEFAULT 'LEGACY',
+    ticket_expires_at DATETIME NULL,
+    created_by INT NULL,
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  const [guestColumns] = await conn.query<any[]>('SHOW COLUMNS FROM guest_visitation_logs');
+  const guestColumnNames = new Set(guestColumns.map((column: any) => column.Field));
+  if (guestColumnNames.has('visitor_record_id')) await conn.query('ALTER TABLE guest_visitation_logs MODIFY visitor_record_id BIGINT NULL');
+  if (guestColumnNames.has('time_in')) await conn.query('ALTER TABLE guest_visitation_logs MODIFY time_in DATETIME NULL');
+  if (guestColumnNames.has('checked_in_by')) await conn.query('ALTER TABLE guest_visitation_logs MODIFY checked_in_by INT NULL');
+  if (!guestColumnNames.has('guest_ticket_code')) await conn.query('ALTER TABLE guest_visitation_logs ADD COLUMN guest_ticket_code VARCHAR(40) NULL UNIQUE');
+  if (!guestColumnNames.has('guest_qr_token')) await conn.query('ALTER TABLE guest_visitation_logs ADD COLUMN guest_qr_token CHAR(64) NULL UNIQUE');
+  if (!guestColumnNames.has('ticket_status')) await conn.query("ALTER TABLE guest_visitation_logs ADD COLUMN ticket_status VARCHAR(20) NOT NULL DEFAULT 'LEGACY'");
+  if (!guestColumnNames.has('ticket_expires_at')) await conn.query('ALTER TABLE guest_visitation_logs ADD COLUMN ticket_expires_at DATETIME NULL');
+  if (!guestColumnNames.has('created_by')) await conn.query('ALTER TABLE guest_visitation_logs ADD COLUMN created_by INT NULL');
+  if (!guestColumnNames.has('visitor_first_name')) await conn.query('ALTER TABLE guest_visitation_logs ADD COLUMN visitor_first_name VARCHAR(100) NULL');
+  if (!guestColumnNames.has('visitor_middle_name')) await conn.query('ALTER TABLE guest_visitation_logs ADD COLUMN visitor_middle_name VARCHAR(100) NULL');
+  if (!guestColumnNames.has('visitor_last_name')) await conn.query('ALTER TABLE guest_visitation_logs ADD COLUMN visitor_last_name VARCHAR(100) NULL');
+  if (!guestColumnNames.has('visitor_suffix')) await conn.query('ALTER TABLE guest_visitation_logs ADD COLUMN visitor_suffix VARCHAR(30) NULL');
 
   await conn.beginTransaction();
   try {
