@@ -9,7 +9,7 @@ import type { Pool, PoolConnection } from 'mysql2/promise';
 export const visitorRecordsRouter = Router();
 const adminOnly = admin;
 const gateStaff = requireDuty('GATE');
-const visitorSelect = `SELECT id,visitor_code,full_name,gender,address,address_data,age,contact_number,contact_email,status,is_archived,created_at,updated_at,
+const visitorSelect = `SELECT id,visitor_code,full_name,first_name,middle_name,last_name,date_of_birth,gender,address,address_data,age,contact_number,contact_email,status,is_archived,created_at,updated_at,
     EXISTS(SELECT 1 FROM visitor_identity_documents d WHERE d.visitor_record_id=visitor_records.id) AS has_identity_document
   FROM visitor_records`;
 const clean = (value: unknown, max: number) => String(value ?? '').trim().slice(0, max);
@@ -20,7 +20,7 @@ const parseAddressData = (value: unknown) => {
   if (value && typeof value === 'object') return value;
   try { return value ? JSON.parse(String(value)) : null; } catch { return null; }
 };
-const mapVisitor = (row: any) => ({ ...row, addressDetails: parseAddressData(row.address_data) });
+const mapVisitor = (row: any) => ({ ...row, date_of_birth: row.date_of_birth ? dateOnlyString(row.date_of_birth) : null, addressDetails: parseAddressData(row.address_data) });
 const sqlDateTime = (value: unknown) => {
   if (!value) return null;
   const date = new Date(String(value));
@@ -35,25 +35,38 @@ async function audit(conn: any, actor: any, action: string, targetType: string, 
     VALUES(?,?,?,?,?,'SUCCESS',?,?)`, [actor.id, actor.role, action, targetType, targetId == null ? null : String(targetId), JSON.stringify(details || {}), actor.ip || null]);
 }
 
-function personFields(body: any) {
+function personFields(body: any, requireBirthdate = false) {
   const firstName = clean(body.firstName, 100), middleName = clean(body.middleName, 100), lastName = clean(body.lastName, 100), suffix = clean(body.suffix, 30);
   const hasStructuredName = body.firstName != null || body.middleName != null || body.lastName != null || body.suffix != null;
+  if (requireBirthdate && (!firstName || !lastName)) throw new Error('Enter both the visitor’s first and last name.');
   if (hasStructuredName && (!firstName || !lastName)) throw new Error('Enter the visitor’s first and last name.');
   const fullName = clean(hasStructuredName ? [firstName, middleName, lastName, suffix].filter(Boolean).join(' ') : body.fullName, 255);
   const gender = clean(body.gender, 30);
   const addressDetails = body.addressDetails && typeof body.addressDetails === 'object' && !Array.isArray(body.addressDetails) ? body.addressDetails : null;
   const address = clean(body.address || addressDetails?.completeAddress, 2000);
   const age = body.age === '' || body.age == null ? null : Number(body.age);
+  const dateOfBirth = clean(body.dateOfBirth, 10);
+  let computedAge = age;
+  if (requireBirthdate) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateOfBirth);
+    if (!match) throw new Error('Enter the visitor date of birth.');
+    const [, yearText, monthText, dayText] = match;
+    const year = Number(yearText), month = Number(monthText), day = Number(dayText);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day || dateOfBirth > manilaDate()) throw new Error('Enter a valid date of birth that is not in the future.');
+    const today = manilaDate().split('-').map(Number);
+    computedAge = today[0] - year - (today[1] < month || (today[1] === month && today[2] < day) ? 1 : 0);
+  }
   const contactNumber = normalizePhilippineMobileNumber(clean(body.contactNumber, 50));
   const rawEmail = clean(body.contactEmail, 255);
   const contactEmail = rawEmail ? normalizeEmail(rawEmail) : null;
   if (!fullName) throw new Error('Enter the visitor name shown on the registration form.');
   if (!gender) throw new Error('Enter the visitor sex.');
   if (!address) throw new Error('Enter the visitor address.');
-  if (!Number.isInteger(age) || age < 18 || age > 125) throw new Error('Visitors must be at least 18 years old. Enter a valid age.');
+  if (!Number.isInteger(computedAge) || computedAge < 18 || computedAge > 125) throw new Error('Visitors must be at least 18 years old. Enter a valid date of birth.');
   if (!contactNumber) throw new Error('Enter a Philippine mobile number using +63 followed by 10 digits starting with 9.');
   if (rawEmail && !contactEmail) throw new Error('Enter a valid visitor email address.');
-  return { fullName, firstName, middleName, lastName, suffix, gender, address, addressDetails, age, contactNumber, contactEmail };
+  return { fullName, firstName, middleName, lastName, suffix, dateOfBirth: requireBirthdate ? dateOfBirth : null, gender, address, addressDetails, age: computedAge, contactNumber, contactEmail };
 }
 
 function signatureValue(value: unknown) {
@@ -227,7 +240,7 @@ visitorRecordsRouter.get('/admin/visitors/:id', adminOnly, async (req, res) => {
 
 visitorRecordsRouter.post('/admin/visitors', adminOnly, async (req, res) => {
   let fields: ReturnType<typeof personFields>;
-  try { fields = personFields(req.body); } catch (error: any) { return res.status(400).json({ error: error.message }); }
+  try { fields = personFields(req.body, true); } catch (error: any) { return res.status(400).json({ error: error.message }); }
   const actor = (req as any).user;
   const conn = await pool.getConnection();
   try {
@@ -236,8 +249,8 @@ visitorRecordsRouter.post('/admin/visitors', adminOnly, async (req, res) => {
       LOWER(TRIM(full_name))=LOWER(TRIM(?)) AND age=? AND LOWER(TRIM(gender))=LOWER(TRIM(?)) AND LOWER(TRIM(COALESCE(address,'')))=LOWER(TRIM(?)) LIMIT 5 FOR UPDATE`,
       [fields.fullName, fields.age, fields.gender, fields.address]);
     if (possible.length) { await conn.rollback(); return res.status(409).json({ error: 'A matching visitor record may already exist. Search by name or Visitor ID and review it before creating another.', possibleMatches: possible }); }
-    const [insert] = await conn.query<any>(`INSERT INTO visitor_records(visitor_code,full_name,gender,address,address_data,age,contact_number,contact_email,status,created_by)
-      VALUES(?,?,?,?,?,?,?,?,'ACTIVE',?)`, [makeVisitorCode(), fields.fullName, fields.gender, fields.address, JSON.stringify(fields.addressDetails), fields.age, fields.contactNumber, fields.contactEmail, actor.id]);
+    const [insert] = await conn.query<any>(`INSERT INTO visitor_records(visitor_code,full_name,first_name,middle_name,last_name,date_of_birth,gender,address,address_data,age,contact_number,contact_email,status,created_by)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'ACTIVE',?)`, [makeVisitorCode(), fields.fullName, fields.firstName, fields.middleName || null, fields.lastName, fields.dateOfBirth, fields.gender, fields.address, JSON.stringify(fields.addressDetails), fields.age, fields.contactNumber, fields.contactEmail, actor.id]);
     await audit(conn, { ...actor, ip: req.ip }, 'VISITOR_REGISTERED', 'VISITOR', insert.insertId, { visitorCode: 'assigned' });
     await conn.commit();
     const [[visitor]] = await pool.query<any[]>(`${visitorSelect} WHERE id=?`, [insert.insertId]);
@@ -250,7 +263,7 @@ visitorRecordsRouter.post('/admin/visitors', adminOnly, async (req, res) => {
 
 visitorRecordsRouter.put('/admin/visitors/:id', adminOnly, async (req, res) => {
   let fields: ReturnType<typeof personFields>;
-  try { fields = personFields(req.body); } catch (error: any) { return res.status(400).json({ error: error.message }); }
+  try { fields = personFields(req.body, true); } catch (error: any) { return res.status(400).json({ error: error.message }); }
   const actor = (req as any).user;
   const conn = await pool.getConnection();
   try {
@@ -261,8 +274,8 @@ visitorRecordsRouter.put('/admin/visitors/:id', adminOnly, async (req, res) => {
       LOWER(TRIM(full_name))=LOWER(TRIM(?)) AND age=? AND LOWER(TRIM(gender))=LOWER(TRIM(?)) AND LOWER(TRIM(COALESCE(address,'')))=LOWER(TRIM(?)) LIMIT 1`,
       [req.params.id, fields.fullName, fields.age, fields.gender, fields.address]);
     if (duplicate.length) { await conn.rollback(); return res.status(409).json({ error: 'These details match another visitor record. Review that record before saving.' }); }
-    await conn.query('UPDATE visitor_records SET full_name=?,gender=?,address=?,address_data=?,age=?,contact_number=?,contact_email=? WHERE id=?', [fields.fullName, fields.gender, fields.address, JSON.stringify(fields.addressDetails), fields.age, fields.contactNumber, fields.contactEmail, req.params.id]);
-    await audit(conn, { ...actor, ip: req.ip }, 'VISITOR_UPDATED', 'VISITOR', req.params.id, { fields: ['fullName','gender','address','age','contactNumber','contactEmail'] });
+    await conn.query('UPDATE visitor_records SET full_name=?,first_name=?,middle_name=?,last_name=?,date_of_birth=?,gender=?,address=?,address_data=?,age=?,contact_number=?,contact_email=? WHERE id=?', [fields.fullName, fields.firstName, fields.middleName || null, fields.lastName, fields.dateOfBirth, fields.gender, fields.address, JSON.stringify(fields.addressDetails), fields.age, fields.contactNumber, fields.contactEmail, req.params.id]);
+    await audit(conn, { ...actor, ip: req.ip }, 'VISITOR_UPDATED', 'VISITOR', req.params.id, { fields: ['firstName','middleName','lastName','dateOfBirth','gender','address','age','contactNumber','contactEmail'] });
     await conn.commit();
     const [[visitor]] = await pool.query<any[]>(`${visitorSelect} WHERE id=?`, [req.params.id]);
     res.json({ visitor: mapVisitor(visitor) });

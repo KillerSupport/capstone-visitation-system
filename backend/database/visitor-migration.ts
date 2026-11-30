@@ -8,6 +8,10 @@ export async function migrateVisitorRecords(conn: PoolConnection) {
     visitor_code VARCHAR(40) NOT NULL UNIQUE,
     legacy_user_id INT NULL UNIQUE,
     full_name VARCHAR(255) NOT NULL,
+    first_name VARCHAR(100) NULL,
+    middle_name VARCHAR(100) NULL,
+    last_name VARCHAR(100) NULL,
+    date_of_birth DATE NULL,
     gender VARCHAR(30) NULL,
     address TEXT NULL,
     address_data LONGTEXT NULL,
@@ -30,6 +34,12 @@ export async function migrateVisitorRecords(conn: PoolConnection) {
   const [visitorColumns] = await conn.query<any[]>('SHOW COLUMNS FROM visitor_records');
   if (!visitorColumns.some((column: any) => column.Field === 'address_data')) {
     await conn.query('ALTER TABLE visitor_records ADD COLUMN address_data LONGTEXT NULL AFTER address');
+  }
+  if (!visitorColumns.some((column: any) => column.Field === 'date_of_birth')) {
+    await conn.query('ALTER TABLE visitor_records ADD COLUMN date_of_birth DATE NULL AFTER full_name');
+  }
+  for (const [column, after] of [['first_name','full_name'],['middle_name','first_name'],['last_name','middle_name']] as const) {
+    if (!visitorColumns.some((existing: any) => existing.Field === column)) await conn.query(`ALTER TABLE visitor_records ADD COLUMN ${column} VARCHAR(100) NULL AFTER ${after}`);
   }
 
   await conn.query(`CREATE TABLE IF NOT EXISTS visitor_qr_identities (
