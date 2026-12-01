@@ -1,6 +1,6 @@
 // REST API client for the BJMP Imus City Jail Visitation System.
 import { UserProfile, PDL } from '../types';
-import { downloadPdfTable } from '../utils/pdfExport';
+import { downloadPdfTable, downloadVisitorRegistersPdf } from '../utils/pdfExport';
 
 export type LoginResult = {success:boolean;user:UserProfile};
 
@@ -135,7 +135,154 @@ export const api = {
     const sourceName = response.headers.get('Content-Disposition')?.match(/filename="?([^";]+)"?/)?.[1] || 'report.csv';
     const baseName = sourceName.replace(/\.[^.]+$/, '');
     const title = baseName.replace(/[-_]+/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase());
-    downloadPdfTable(title, 'Generated ' + new Date().toLocaleString(), table[0], table.slice(1), baseName + '.pdf');
+    if (endpoint === '/admin/reports/visitors/export') {
+      const visitQuery = new URLSearchParams(Object.entries(filters).filter(([, value]) => value));
+      const sourceRows = await request<any[]>(`/visitor-records/admin/visit-logs${visitQuery.size ? `?${visitQuery}` : ''}`);
+      const dateText = (raw: string) => {
+        const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        return match ? `${match[2]}/${match[3]}/${match[1]}` : raw;
+      };
+      const timeText = (raw: string) => {
+        const match = raw.match(/(?:T|\s)(\d{2}):(\d{2})/);
+        if (!match) return raw;
+        const hour = Number(match[1]);
+        return `${hour % 12 || 12}:${match[2]} ${hour < 12 ? 'AM' : 'PM'}`;
+      };
+      const jailRows = sourceRows
+        .filter(row => String(row.visit_type || '').toUpperCase().includes('GUEST'))
+        .map(row => [dateText(String(row.visit_date || '')), timeText(String(row.time_in || '')), timeText(String(row.time_out || '')), row.visitor_name || '', row.gender || '', row.address || '', row.age ?? '', row.contact_number || '', row.purpose_of_visit || '', ''])
+        .sort((left, right) => String(left[0]).localeCompare(String(right[0])) || String(left[1]).localeCompare(String(right[1])));
+      const pdlRows = sourceRows
+        .filter(row => String(row.visit_type || '').toUpperCase().includes('PDL'))
+        .map(row => [dateText(String(row.visit_date || '')), timeText(String(row.time_in || '')), timeText(String(row.time_out || '')), row.visitor_name || '', row.gender || '', row.address || '', row.age ?? '', row.contact_number || '', row.relationship || '', row.pdl_name || '', row.cell_number || '', ''])
+        .sort((left, right) => String(left[0]).localeCompare(String(right[0])) || String(left[1]).localeCompare(String(right[1])));
+      const monthText = (date: string) => {
+        const match = date.match(/^(\d{4})-(\d{2})/);
+        return match ? new Date(Number(match[1]), Number(match[2]) - 1, 1).toLocaleString(undefined, { month: 'long', year: 'numeric' }) : '';
+      };
+      let monthYear = '';
+      if (filters.from && filters.to && filters.from.slice(0, 7) === filters.to.slice(0, 7)) monthYear = monthText(filters.from);
+      else if (filters.from || filters.to) monthYear = `${filters.from || 'Beginning'} to ${filters.to || 'Present'}`;
+      else {
+        const months = [...new Set(sourceRows.map(row => String(row.visit_date || '')).filter(Boolean).map(monthText))];
+        monthYear = months.length === 1 ? months[0] : months.length ? 'Multiple Months' : 'All Records';
+      }
+      downloadVisitorRegistersPdf([
+        { title: 'JAIL VISITOR', labels: ['DATE', 'TIME IN', 'TIME OUT', 'NAME OF VISITOR', 'GENDER', 'ADDRESS', 'AGE', 'CONTACT NO.', 'PURPOSE OF VISIT', 'SIGNATURE'], rows: jailRows },
+        { title: 'PDL VISITOR', labels: ['DATE', 'TIME IN', 'TIME OUT', 'NAME OF VISITOR', 'GENDER', 'ADDRESS', 'AGE', 'CONTACT NO.', 'RELATIONSHIP', 'NAME OF PDL', 'CELL #', 'SIGNATURE'], rows: pdlRows },
+      ], monthYear, baseName + '.pdf');
+      return true;
+    }
+    if (endpoint === '/admin/reports/pdls/export') {
+      const pdlRecords = await request<PDL[]>('/pdls');
+      const pdlRecordsInRange = pdlRecords
+        .filter(pdl => !filters.pdlStatus || pdl.status === filters.pdlStatus)
+        .filter(pdl => {
+          const committed = String(pdl.dateCommitted || '').slice(0, 10);
+          return (!filters.from || committed >= filters.from) && (!filters.to || committed <= filters.to);
+        })
+        .sort((left, right) => String(left.dateCommitted || '').localeCompare(String(right.dateCommitted || '')) || left.fullName.localeCompare(right.fullName));
+      const headers = [
+        '__PDL_ID__',
+        'Date Committed in jail (month/dd/yyyy)',
+        'Name of PDL',
+        'Date of Birth (month/dd/yyyy)',
+        'Age (at time of admission if no DoB)',
+        'Sex',
+        'Civil Status',
+        'Citizenship',
+        'Address',
+        'Highest Educational Attainment',
+        'Course',
+        'Occupation',
+        'Religion',
+        'Tribal Affiliation',
+        'Case',
+        'Counts',
+        'Date Crime Committed (mm/dd/yy)',
+        'Criminal Case #',
+        'Court/Branch',
+        'Judge',
+        'Case Status',
+      ];
+      const rawRows: unknown[][] = [];
+      for (const pdl of pdlRecordsInRange) {
+        const cases = pdl.cases?.length ? pdl.cases : [{
+          offense: pdl.primaryOffense || '',
+          counts: '',
+          dateCrimeCommitted: pdl.dateCrimeCommitted || '',
+          caseNumber: pdl.criminalCaseNumbers?.[0] || '',
+          courtBranch: pdl.courtBranch || '',
+          presidingJudge: pdl.presidingJudge || '',
+          caseStatus: pdl.caseStatus || '',
+        }];
+        for (const item of cases) {
+          rawRows.push([
+            pdl.id,
+            pdl.dateCommitted || '',
+            pdl.fullName || [pdl.firstName, pdl.middleName, pdl.lastName, pdl.suffix].filter(Boolean).join(' '),
+            pdl.dateOfBirth || '',
+            pdl.ageAtAdmission ?? '',
+            pdl.sex || '',
+            pdl.civilStatus || '',
+            pdl.citizenship || '',
+            pdl.presentAddress || pdl.provincialAddress || '',
+            pdl.highestEducationalAttainment || '',
+            pdl.course || '',
+            pdl.occupation || '',
+            pdl.religion || '',
+            pdl.tribalAffiliation || '',
+            item.offense || pdl.primaryOffense || '',
+            item.counts ?? '',
+            item.dateCrimeCommitted || '',
+            item.caseNumber || '',
+            item.courtBranch || pdl.courtBranch || '',
+            item.presidingJudge || pdl.presidingJudge || '',
+            item.caseStatus || pdl.caseStatus || '',
+          ]);
+        }
+      }
+      const idColumn = headers.indexOf('__PDL_ID__');
+      const visibleHeaders = headers.filter((_, index) => index !== idColumn);
+      const pdlRows = rawRows.map(row => {
+        const visible = row.filter((_, index) => index !== idColumn);
+        return visible.map((value, index) => {
+          const label = visibleHeaders[index];
+          if (label.startsWith('Age (') && visible[2]) return '';
+          const date = String(value ?? '');
+          const match = date.match(/^(\d{4})-(\d{2})-(\d{2})/);
+          if (!match) return value;
+          return label.startsWith('Date Crime Committed')
+            ? `${match[2]}/${match[3]}/${match[1].slice(-2)}`
+            : `${match[2]}/${match[3]}/${match[1]}`;
+        });
+      });
+      const female = pdlRecordsInRange.filter(pdl => /^female$/i.test(String(pdl.sex || ''))).length;
+      const male = pdlRecordsInRange.filter(pdl => /^male$/i.test(String(pdl.sex || ''))).length;
+      const monthText = (date: string) => {
+        const match = date.match(/^(\d{4})-(\d{2})/);
+        return match ? new Date(Number(match[1]), Number(match[2]) - 1, 1).toLocaleString(undefined, { month: 'long', year: 'numeric' }) : '';
+      };
+      let monthYear = '';
+      if (filters.from && filters.to && filters.from.slice(0, 7) === filters.to.slice(0, 7)) monthYear = monthText(filters.from);
+      else if (filters.from || filters.to) monthYear = `${filters.from || 'Beginning'} to ${filters.to || 'Present'}`;
+      else {
+        const months = [...new Set(pdlRecordsInRange.map(pdl => String(pdl.dateCommitted || '').slice(0, 10)).filter(Boolean).map(monthText))];
+        monthYear = months.length === 1 ? months[0] : months.length ? 'Multiple Months' : 'All Records';
+      }
+      downloadPdfTable(
+        'COMMIT',
+        '',
+        visibleHeaders,
+        pdlRows,
+        baseName + '.pdf',
+        {
+          commitRegister: { monthYear, female, male, total: pdlRecordsInRange.length },
+        },
+      );
+    } else {
+      downloadPdfTable(title, 'Generated ' + new Date().toLocaleString(), table[0], table.slice(1), baseName + '.pdf');
+    }
     return true;
   },
   async logout() { return request<{success:boolean}>('/auth/logout',{method:'POST'}); },

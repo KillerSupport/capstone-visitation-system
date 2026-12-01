@@ -299,7 +299,37 @@ adminRouter.post('/archive/:type/:id/restore',async(req,res)=>{const spec=(archi
 adminRouter.get('/archive/:type/:id',async(req,res)=>{const spec=(archiveSpec[String(req.params.type).toUpperCase()] || Object.values(archiveSpec).find((entry:any)=>entry.type===String(req.params.type).toUpperCase()));if(!spec)return res.status(400).json({error:'Unknown record type.'});const columns:any={USER:'id,first_name,middle_name,last_name,suffix,email,mobile_number,account_status,registered_at,last_login_at',PDL:'id,pdl_number,first_name,middle_name,last_name,suffix,sex,date_of_birth,jail_facility_id,cell_dormitory,status,primary_offense,case_status',ANNOUNCEMENT:'id,title,content,level,posted_by,created_at,is_active',SECURITY_INCIDENT:'id,timestamp,visitor_name,facility,incident_type,description,action_taken,reporting_officer'};const [rows]=await pool.query<any[]>(`SELECT ${columns[spec.type]},archived_at,archived_by,archive_reason,is_archived FROM ${spec.table} WHERE ${spec.id}=? AND is_archived=1 AND ${spec.type==="USER"?"role<>'VISITOR'":"1=1"}`,[req.params.id]);if(!rows[0])return res.status(404).json({error:'Archived record not found.'});await recordAudit((req as any).user,'ARCHIVED_RECORD_VIEWED',spec.type,req.params.id,'SUCCESS',{},req.ip);res.json(rows[0])});
 adminRouter.get('/archive/:type/:id/history',async(req,res)=>{const type=String(req.params.type).toUpperCase();if(!(Object.values(archiveSpec) as any[]).some((x:any)=>x.type===type))return res.status(400).json({error:'Unknown record type.'});const [rows]=await pool.query<any[]>(`SELECT e.*,u.first_name,u.last_name FROM record_archive_events e LEFT JOIN users u ON u.id=e.actor_user_id WHERE e.record_type=? AND e.record_id=? ORDER BY e.performed_at DESC`,[type,req.params.id]);res.json(rows)});
 adminRouter.get('/audit-logs/export',async(req,res)=>{const f=queryFilters(req.query);const [rows]=await pool.query<any[]>(`SELECT a.created_at,a.actor_user_id,a.actor_role,a.action,a.target_type,a.target_id,a.result FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_user_id ${f.sql} ORDER BY a.created_at DESC LIMIT 10000`,f.values);await recordAudit((req as any).user,'EXPORT','AUDIT_LOG',null,'SUCCESS',{format:'PDF',recordCount:rows.length,filters:{action:req.query.action||null,role:req.query.role||null,recordType:req.query.recordType||null,from:req.query.from||null,to:req.query.to||null}},req.ip);sendCsv(res,'audit-logs.csv',['Date/Time','Actor ID','Role','Action','Record Type','Record ID','Result'],rows.map(r=>[r.created_at,r.actor_user_id,r.actor_role,r.action,r.target_type,r.target_id,r.result]))});
-adminRouter.get('/reports/pdls/export',async(req,res)=>{const status=String(req.query.pdlStatus||'').slice(0,50),q=String(req.query.q||'').trim().slice(0,100);const where=['is_archived=0'],values:any[]=[];if(status){where.push('status=?');values.push(status)}if(q){where.push("(pdl_number LIKE ? OR first_name LIKE ? OR last_name LIKE ?)");values.push(...Array(3).fill(`%${q}%`))}const [rows]=await pool.query<any[]>(`SELECT id,pdl_number,CONCAT_WS(' ',first_name,middle_name,last_name,suffix) AS full_name,sex,status,jail_facility_id,cell_dormitory FROM pdls WHERE ${where.join(' AND ')} ORDER BY last_name,first_name`,values);await recordAudit((req as any).user,'EXPORT','PDL_RECORDS',null,'SUCCESS',{format:'PDF',recordCount:rows.length,filters:{status:status||null,q:q||null}},req.ip);sendCsv(res,'pdl-records.csv',['PDL ID','PDL Number','Name','Sex','Status','Facility ID','Cell/Dormitory'],rows.map(r=>[r.id,r.pdl_number,r.full_name,r.sex,r.status,r.jail_facility_id,r.cell_dormitory]))});
+adminRouter.get('/reports/pdls/export',async(req,res)=>{
+  const status=String(req.query.pdlStatus||'').slice(0,50),q=String(req.query.q||'').trim().slice(0,100);
+  const from=String(req.query.from||''),to=String(req.query.to||'');
+  const where=['p.is_archived=0'],values:any[]=[];
+  if(status){where.push('p.status=?');values.push(status)}
+  if(/^\d{4}-\d{2}-\d{2}$/.test(from)){where.push('p.date_committed>=?');values.push(from)}
+  if(/^\d{4}-\d{2}-\d{2}$/.test(to)){where.push('p.date_committed<=?');values.push(to)}
+  if(q){where.push("(p.pdl_number LIKE ? OR p.first_name LIKE ? OR p.last_name LIKE ?)");values.push(...Array(3).fill(`%${q}%`))}
+  const [rows]=await pool.query<any[]>(`SELECT p.*,r.form_data AS profile_data FROM pdls p LEFT JOIN pdl_form_records r ON r.pdl_id=p.id AND r.record_type='PDL_PROFILE' WHERE ${where.join(' AND ')} ORDER BY p.date_committed,p.last_name,p.first_name`,values);
+  const headers=['__PDL_ID__','Date Committed in jail (month/dd/yyyy)','Name of PDL','Date of Birth (month/dd/yyyy)','Age (at time of admission if no DoB)','Sex','Civil Status','Citizenship','Address','Highest Educational Attainment','Course','Occupation','Religion','Tribal Affiliation','Case','Counts','Date Crime Committed (mm/dd/yy)','Criminal Case #','Court/Branch','Judge','Case Status'];
+  const csvRows:any[][]=[];
+  for(const pdl of rows){
+    let profile:any={};try{profile=pdl.profile_data?JSON.parse(pdl.profile_data):{}}catch{profile={}}
+    const cases=Array.isArray(profile.cases)&&profile.cases.length?profile.cases:[{
+      offense:pdl.primary_offense,counts:'',dateCrimeCommitted:profile.dateCrimeCommitted,
+      caseNumber:profile.criminalCaseNumbers?.[0]||'',courtBranch:pdl.court_branch,
+      presidingJudge:pdl.presiding_judge,caseStatus:pdl.case_status,
+    }];
+    for(const item of cases){
+      csvRows.push([
+        pdl.id,pdl.date_committed,pdl.full_name||[pdl.first_name,pdl.middle_name,pdl.last_name,pdl.suffix].filter(Boolean).join(' '),
+        pdl.date_of_birth,pdl.age_at_admission,pdl.sex,pdl.civil_status,pdl.citizenship,
+        pdl.present_address||pdl.provincial_address,pdl.highest_educational_attainment,pdl.course,pdl.occupation,
+        pdl.religion,pdl.tribal_affiliation,item.offense||pdl.primary_offense,item.counts,item.dateCrimeCommitted,
+        item.caseNumber,item.courtBranch||pdl.court_branch,item.presidingJudge||pdl.presiding_judge,item.caseStatus||pdl.case_status,
+      ]);
+    }
+  }
+  await recordAudit((req as any).user,'EXPORT','PDL_RECORDS',null,'SUCCESS',{format:'PDF',recordCount:rows.length,filters:{status:status||null,q:q||null,from:from||null,to:to||null}},req.ip);
+  sendCsv(res,'pdl-records.csv',headers,csvRows);
+});
 adminRouter.get('/reports/visitors/export',async(req,res)=>{const from=String(req.query.from||''),to=String(req.query.to||''),where:string[]=[],values:any[]=[];if(/^\d{4}-\d{2}-\d{2}$/.test(from)){where.push('v.visit_date>=?');values.push(from)}if(/^\d{4}-\d{2}-\d{2}$/.test(to)){where.push('v.visit_date<=?');values.push(to)}const [rows]=await pool.query<any[]>(`SELECT v.log_type,v.visit_date,v.time_in,v.time_out,v.visitor_name,v.gender,v.address,v.age,v.contact_number,v.relationship_to_pdl,v.purpose_of_visit,v.cell_number,p.pdl_number,CONCAT_WS(' ',p.first_name,p.middle_name,p.last_name,p.suffix) AS pdl_name FROM visitor_log_entries v LEFT JOIN pdls p ON p.id=v.pdl_id ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY v.visit_date DESC,v.time_in DESC LIMIT 10000`,values);await recordAudit((req as any).user,'EXPORT','VISITOR_LOGS',null,'SUCCESS',{format:'PDF',recordCount:rows.length},req.ip);sendCsv(res,'visitor-logs.csv',['Log Type','Date','Time In','Time Out','Visitor','Gender','Address','Age','Contact','Relationship','Purpose','Cell','PDL Number','PDL Name'],rows.map(r=>[r.log_type,r.visit_date,r.time_in,r.time_out,r.visitor_name,r.gender,r.address,r.age,r.contact_number,r.relationship_to_pdl,r.purpose_of_visit,r.cell_number,r.pdl_number,r.pdl_name]))});
 
 app.use('/api/admin',requireAdmin,adminRouter);
