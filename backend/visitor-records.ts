@@ -186,11 +186,11 @@ visitorRecordsRouter.get('/admin/visitors', adminOnly, async (req, res) => {
   const like = `%${q}%`;
   const requestedPage = Math.max(1, Number.parseInt(String(req.query.page || '1'), 10) || 1), pageSize = 10;
   const [[count]] = await pool.query<any[]>(`SELECT COUNT(*) AS total FROM visitor_records
-    WHERE (?='' OR visitor_code LIKE ? OR contact_email LIKE ? OR contact_number LIKE ?)`, [q, like, like, like]);
+    WHERE (?='' OR visitor_code LIKE ? OR full_name LIKE ? OR contact_email LIKE ? OR contact_number LIKE ?)`, [q, like, like, like, like]);
   const total = Number(count.total || 0), page = Math.min(requestedPage, Math.max(1, Math.ceil(total / pageSize)));
-  const [rows] = await pool.query<any[]>(`SELECT id,visitor_code,contact_number,contact_email
-    FROM visitor_records WHERE (?='' OR visitor_code LIKE ? OR contact_email LIKE ? OR contact_number LIKE ?)
-    ORDER BY id DESC LIMIT ? OFFSET ?`, [q, like, like, like, pageSize, (page - 1) * pageSize]);
+  const [rows] = await pool.query<any[]>(`SELECT id,visitor_code,full_name,date_of_birth,gender,contact_number,contact_email,is_archived
+    FROM visitor_records WHERE (?='' OR visitor_code LIKE ? OR full_name LIKE ? OR contact_email LIKE ? OR contact_number LIKE ?)
+    ORDER BY id DESC LIMIT ? OFFSET ?`, [q, like, like, like, like, pageSize, (page - 1) * pageSize]);
   res.json({ rows, total, page, pageSize });
 });
 
@@ -245,12 +245,13 @@ visitorRecordsRouter.post('/admin/visitors', adminOnly, async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    const [possible] = await conn.query<any[]>(`SELECT id,visitor_code,full_name FROM visitor_records WHERE is_archived=0 AND
-      LOWER(TRIM(full_name))=LOWER(TRIM(?)) AND age=? AND LOWER(TRIM(gender))=LOWER(TRIM(?)) AND LOWER(TRIM(COALESCE(address,'')))=LOWER(TRIM(?)) LIMIT 5 FOR UPDATE`,
-      [fields.fullName, fields.age, fields.gender, fields.address]);
-    if (possible.length) { await conn.rollback(); return res.status(409).json({ error: 'A matching visitor record may already exist. Search by name or Visitor ID and review it before creating another.', possibleMatches: possible }); }
+    const [possible] = await conn.query<any[]>(`SELECT id,visitor_code,full_name,date_of_birth,gender,address,is_archived FROM visitor_records WHERE
+      LOWER(TRIM(full_name))=LOWER(TRIM(?)) AND date_of_birth=? AND LOWER(TRIM(gender))=LOWER(TRIM(?))
+      AND LOWER(TRIM(COALESCE(address,'')))=LOWER(TRIM(?)) LIMIT 5 FOR UPDATE`,
+      [fields.fullName, fields.dateOfBirth, fields.gender, fields.address]);
+    if (possible.length) { await conn.rollback(); return res.status(409).json({ error: 'A visitor record already exists with the same full name, date of birth, sex, and residential address. Search by name or Visitor ID and select the existing record.', possibleMatches: possible }); }
     const [insert] = await conn.query<any>(`INSERT INTO visitor_records(visitor_code,full_name,first_name,middle_name,last_name,date_of_birth,gender,address,address_data,age,contact_number,contact_email,status,created_by)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'ACTIVE',?)`, [makeVisitorCode(), fields.fullName, fields.firstName, fields.middleName || null, fields.lastName, fields.dateOfBirth, fields.gender, fields.address, JSON.stringify(fields.addressDetails), fields.age, fields.contactNumber, fields.contactEmail, actor.id]);
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'ACTIVE',?)`, [makeVisitorCode(), fields.fullName, fields.firstName, fields.middleName || null, fields.lastName, fields.dateOfBirth, fields.gender, fields.address, JSON.stringify(fields.addressDetails), fields.age, fields.contactNumber, fields.contactEmail, actor.id]);
     await audit(conn, { ...actor, ip: req.ip }, 'VISITOR_REGISTERED', 'VISITOR', insert.insertId, { visitorCode: 'assigned' });
     await conn.commit();
     const [[visitor]] = await pool.query<any[]>(`${visitorSelect} WHERE id=?`, [insert.insertId]);
@@ -270,10 +271,11 @@ visitorRecordsRouter.put('/admin/visitors/:id', adminOnly, async (req, res) => {
     await conn.beginTransaction();
     const [rows] = await conn.query<any[]>('SELECT id,visitor_code FROM visitor_records WHERE id=? AND is_archived=0 FOR UPDATE', [req.params.id]);
     if (!rows[0]) { await conn.rollback(); return res.status(404).json({ error: 'Active visitor record not found.' }); }
-    const [duplicate] = await conn.query<any[]>(`SELECT id FROM visitor_records WHERE id<>? AND is_archived=0 AND
-      LOWER(TRIM(full_name))=LOWER(TRIM(?)) AND age=? AND LOWER(TRIM(gender))=LOWER(TRIM(?)) AND LOWER(TRIM(COALESCE(address,'')))=LOWER(TRIM(?)) LIMIT 1`,
-      [req.params.id, fields.fullName, fields.age, fields.gender, fields.address]);
-    if (duplicate.length) { await conn.rollback(); return res.status(409).json({ error: 'These details match another visitor record. Review that record before saving.' }); }
+    const [duplicate] = await conn.query<any[]>(`SELECT id,visitor_code,full_name FROM visitor_records WHERE id<>? AND
+      LOWER(TRIM(full_name))=LOWER(TRIM(?)) AND date_of_birth=? AND LOWER(TRIM(gender))=LOWER(TRIM(?))
+      AND LOWER(TRIM(COALESCE(address,'')))=LOWER(TRIM(?)) LIMIT 1`,
+      [req.params.id, fields.fullName, fields.dateOfBirth, fields.gender, fields.address]);
+    if (duplicate.length) { await conn.rollback(); return res.status(409).json({ error: 'These name, date of birth, sex, and residential address already belong to another visitor record. Search by name or Visitor ID and review that record.' }); }
     await conn.query('UPDATE visitor_records SET full_name=?,first_name=?,middle_name=?,last_name=?,date_of_birth=?,gender=?,address=?,address_data=?,age=?,contact_number=?,contact_email=? WHERE id=?', [fields.fullName, fields.firstName, fields.middleName || null, fields.lastName, fields.dateOfBirth, fields.gender, fields.address, JSON.stringify(fields.addressDetails), fields.age, fields.contactNumber, fields.contactEmail, req.params.id]);
     await audit(conn, { ...actor, ip: req.ip }, 'VISITOR_UPDATED', 'VISITOR', req.params.id, { fields: ['firstName','middleName','lastName','dateOfBirth','gender','address','age','contactNumber','contactEmail'] });
     await conn.commit();
